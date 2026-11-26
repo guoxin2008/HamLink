@@ -1,0 +1,11 @@
+{
+  "hvigorVersion": "6.26.9",
+  "execution": {},
+  "logging": {
+    "level": "info"
+  },
+  "debugging": {
+    "stacktrace": false
+  },
+  "nodeOptions": {}
+}

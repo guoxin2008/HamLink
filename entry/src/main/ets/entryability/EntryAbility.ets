@@ -1,0 +1,30 @@
+import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { window } from '@kit.ArkUI';
+import { BusinessError } from '@kit.BasicServicesKit';
+
+export default class EntryAbility extends UIAbility {
+  onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+  }
+
+  onDestroy(): void {
+  }
+
+  onWindowStageCreate(windowStage: window.WindowStage): void {
+    windowStage.loadContent('pages/Index', (err: BusinessError<void>) => {
+      if (err.code) {
+        console.error(`[HamLink] 加载页面失败: ${err.message}`);
+        return;
+      }
+      console.info('[HamLink] 页面加载成功');
+    });
+  }
+
+  onWindowStageDestroy(): void {
+  }
+
+  onForeground(): void {
+  }
+
+  onBackground(): void {
+  }
+}

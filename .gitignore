@@ -1,0 +1,21 @@
+# DevEco Studio / HarmonyOS 工程忽略规则
+/.hvigor/
+/.idea/
+/.appanalyzer/
+**/build/
+**/oh_modules/
+**/src/default/
+**/src/ohosTest/
+**/src/test/
+**/.cxx/
+**/.clangd/
+**/.clang-format
+**/.clang-tidy
+**/local.properties
+**/*.hap
+**/*.hsp
+**/.preview/
+*.log
+.DS_Store
+/.cache/
+.clangd

@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "com.example.hamlink",
+    "vendor": "hamlink",
+    "versionCode": 5001000,
+    "versionName": "0.5.1",
+    "icon": "$media:app",
+    "label": "$string:app_name"
+  }
+}

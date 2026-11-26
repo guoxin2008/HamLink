@@ -1,0 +1,109 @@
+{
+  "routerMap": [
+    {
+      "name": "morse",
+      "pageSourceFile": "src/main/ets/pages/MorsePage.ets",
+      "buildFunction": "MorseBuilder"
+    },
+    {
+      "name": "ft8",
+      "pageSourceFile": "src/main/ets/pages/FT8Page.ets",
+      "buildFunction": "Ft8Builder"
+    },
+    {
+      "name": "radio",
+      "pageSourceFile": "src/main/ets/pages/RadioPage.ets",
+      "buildFunction": "RadioBuilder"
+    },
+    {
+      "name": "ft8rx",
+      "pageSourceFile": "src/main/ets/pages/FT8RxPage.ets",
+      "buildFunction": "Ft8RxBuilder"
+    },
+    {
+      "name": "dxcluster",
+      "pageSourceFile": "src/main/ets/pages/DxClusterPage.ets",
+      "buildFunction": "DxClusterBuilder"
+    },
+    {
+      "name": "callsign",
+      "pageSourceFile": "src/main/ets/pages/CallsignPage.ets",
+      "buildFunction": "CallsignBuilder"
+    },
+    {
+      "name": "propagation",
+      "pageSourceFile": "src/main/ets/pages/PropagationPage.ets",
+      "buildFunction": "PropagationBuilder"
+    },
+    {
+      "name": "satellite",
+      "pageSourceFile": "src/main/ets/pages/SatellitePage.ets",
+      "buildFunction": "SatelliteBuilder"
+    },
+    {
+      "name": "log",
+      "pageSourceFile": "src/main/ets/pages/LogPage.ets",
+      "buildFunction": "LogBuilder"
+    },
+    {
+      "name": "contest",
+      "pageSourceFile": "src/main/ets/pages/ContestPage.ets",
+      "buildFunction": "ContestBuilder"
+    },
+    {
+      "name": "contestcal",
+      "pageSourceFile": "src/main/ets/pages/ContestCalendarPage.ets",
+      "buildFunction": "ContestCalendarBuilder"
+    },
+    {
+      "name": "qsl",
+      "pageSourceFile": "src/main/ets/pages/QslPage.ets",
+      "buildFunction": "QslBuilder"
+    },
+    {
+      "name": "stats",
+      "pageSourceFile": "src/main/ets/pages/StatsPage.ets",
+      "buildFunction": "StatsBuilder"
+    },
+    {
+      "name": "map",
+      "pageSourceFile": "src/main/ets/pages/MapPage.ets",
+      "buildFunction": "MapBuilder"
+    },
+    {
+      "name": "location",
+      "pageSourceFile": "src/main/ets/pages/LocationPage.ets",
+      "buildFunction": "LocationBuilder"
+    },
+    {
+      "name": "sync",
+      "pageSourceFile": "src/main/ets/pages/SyncPage.ets",
+      "buildFunction": "SyncBuilder"
+    },
+    {
+      "name": "bandplan",
+      "pageSourceFile": "src/main/ets/pages/BandPlanPage.ets",
+      "buildFunction": "BandPlanBuilder"
+    },
+    {
+      "name": "clock",
+      "pageSourceFile": "src/main/ets/pages/ClockPage.ets",
+      "buildFunction": "ClockBuilder"
+    },
+    {
+      "name": "aprs",
+      "pageSourceFile": "src/main/ets/pages/AprsPage.ets",
+      "buildFunction": "AprsBuilder"
+    },
+    {
+      "name": "sotapota",
+      "pageSourceFile": "src/main/ets/pages/SotaPotaPage.ets",
+      "buildFunction": "SotaPotaBuilder"
+    },
+    {
+      "name": "settings",
+      "pageSourceFile": "src/main/ets/pages/SettingsPage.ets",
+      "buildFunction": "SettingsBuilder"
+    }
+  ]
+}
