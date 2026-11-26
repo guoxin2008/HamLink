@@ -1,0 +1,103 @@
+# HamLink 📡
+
+**业余无线电全能工具箱** —— 一个为 HarmonyOS（鸿蒙）打造的 HAM 一站式 App，覆盖通联、观测、记录、户外激活等 21 项功能。
+
+![HarmonyOS](https://img.shields.io/badge/HarmonyOS-NEXT%2FAPI12+-0a0a0a?logo=harmonyos)
+![Version](https://img.shields.io/badge/version-v0.5.1-blue)
+![License](https://img.shields.io/badge/ft8__lib-MIT-green)
+
+---
+
+## ✨ 功能特性
+
+### 📡 通联工具
+| 功能 | 说明 |
+|---|---|
+| 电码练习 | 摩尔斯电码转换与侧音播放训练，5–25 WPM 可调 |
+| FT8 发送 | FT8 报文编码，13 音频基频合成播放 |
+| FT8 接收 | 麦克风实时采集，**原生 C++ 解码引擎**（LDPC + kissfft），瀑布图显示 |
+| 电台控制 | CAT 串口协议连接电台，频率/模式控制 |
+| APRS | APRS-IS 连接、位置信标、附近站点与消息收发 |
+| SOTA/POTA/IOTA | 户外激活管理，积分统计与筛选 |
+
+### 🌍 观测数据
+| 功能 | 说明 |
+|---|---|
+| DX 集群 | Telnet 实时 Spot，频段着色过滤 |
+| 传播预测 | hamqsl / NOAA SWPC 数据，SFI、K/A 指数、按频段昼夜预测表 |
+| 卫星过境 | 常用业余卫星轨道预报，仰角/方位角实时计算 |
+| 竞赛日历 | 全年主流竞赛日程（CQ WW、ARRL、CQ WPX…），模式/频段筛选 |
+| 世界时钟 | UTC/本地时间、日出日落、太阳活动指数、网格定位 |
+
+### 📒 记录管理
+| 功能 | 说明 |
+|---|---|
+| 通联日志 | QSO 录入/编辑/删除，本地 SQLite 存储，ADIF 导入导出 |
+| 竞赛模式 | 竞赛快速录入、重复呼号判重、倍数计分、Cabrillo 导出 |
+| QSL 卡片 | QSL 卡片模板生成与状态跟踪（待寄/已寄/已收/确认） |
+| 统计分析 | DXCC 实体、VUCC 网格、频段/模式分布统计 |
+
+### 🧰 辅助工具
+| 功能 | 说明 |
+|---|---|
+| 呼号查询 | QRZ/数据库呼号检索，历史缓存 |
+| 通联地图 | Canvas 世界地图，QSO 大圆路径、DX Spot、卫星轨迹图层 |
+| 定位工具 | 系统定位 + 网格坐标（Maidenhead）换算 |
+| 云同步 | eQSL / LOTW 同步，一键全量上传 |
+| 频段计划 | IARU 频段计划，频率查询归属子段与功率限制 |
+| 设置 | 本台呼号/网格等信息配置 |
+
+## 🎨 界面
+
+- **深浅色双主题**：跟随系统自动切换（`resources/base` + `resources/dark` 资源限定符，23 个语义化颜色 token）
+- **分组式仪表盘首页**：Navigation 路由表驱动，21 个功能页系统标题栏 + 手势返回
+
+## 🛠 技术栈
+
+- **ArkTS / ArkUI**（声明式 UI，V1 状态管理）
+- **C++ NAPI**：FT8 编解码（[ft8_lib](entry/src/main/cpp/ft8_lib)，MIT © Kārlis Goba）+ kissfft
+- **关系型数据库**（relationalStore / SQLite）存储 QSO 与配置
+- **Canvas** 自绘世界地图与瀑布图
+- **拉模式音频**（`writeData`/`readData` 回调）实现低延迟采集播放
+
+## 📦 环境要求与编译
+
+1. 安装 [DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/) 5.0 及以上（API 12+）
+2. 打开项目根目录，等待 hvigor 同步完成
+3. 连接 HarmonyOS 设备（需开启开发者模式），配置签名后运行
+
+命令行方式：
+
+```bash
+devecocli build          # 构建（产物：entry/build/default/outputs/*.hap）
+devecocli run            # 部署到已连接设备并启动
+```
+
+## 📁 项目结构
+
+```
+HamLink
+├── AppScope/                 # 应用级配置
+├── entry/
+│   └── src/main/
+│       ├── cpp/              # C++ 原生层
+│       │   ├── ft8_lib/      # FT8 编解码库（MIT）
+│       │   ├── ft8_napi.cpp  # FT8 NAPI 接口
+│       │   └── lotw_napi.cpp # LOTW 工具
+│       ├── ets/
+│       │   ├── pages/        # 22 个页面（Index + HomePage + 21 功能页）
+│       │   ├── common/       # 业务服务（日志/同步/CAT/卫星/传播…）
+│       │   └── audio/        # 音频播放器（侧音/FT8）
+│       └── resources/        # base（浅色）/ dark（深色）双主题资源
+├── build-profile.json5       # 构建与签名配置
+└── hvigorfile.ts
+```
+
+## ⚠️ 免责声明
+
+使用本 App 的发信、信标等功能**需要持有所在国家或地区颁发的业余无线电操作执照**，并遵守当地无线电管理法规。APRS / FT8 发送等操作产生的任何后果由使用者自行承担。
+
+## 📄 开源协议
+
+- 本项目代码仅供学习交流
+- [ft8_lib](entry/src/main/cpp/ft8_lib) 遵循其原始 [MIT 协议](entry/src/main/cpp/ft8_lib/LICENSE)（© 2018 Kārlis Goba）
