@@ -6,6 +6,12 @@
 ![Version](https://img.shields.io/badge/version-v0.5.1-blue)
 ![License](https://img.shields.io/badge/ft8__lib-MIT-green)
 
+## 📸 界面预览
+
+| 首页仪表盘 | 世界时钟 |
+|:---:|:---:|
+| ![首页仪表盘](docs/home.png) | ![世界时钟](docs/clock.png) |
+
 ---
 
 ## ✨ 功能特性
