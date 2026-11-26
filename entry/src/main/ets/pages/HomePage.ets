@@ -1,9 +1,15 @@
 /**
- * HamLink 首页仪表盘（v0.6）
- * 分组式功能导航：通联工具 / 观测数据 / 记录管理 / 辅助工具 / 设置
+ * HamLink 首页仪表盘（v0.7）
+ * Hero（含 UTC）→ 通联地图卡（wavelog 风格，WorldMapCanvas）→ 分组功能磁贴
  * 通过 Navigation 路由表（router_map.json）按名称推入各功能页
  */
+import { common } from '@kit.AbilityKit';
 import { UtcClock } from '../common/UtcClock';
+import { QsoFull } from '../common/QsoAnalyzer';
+import { LocationService } from '../common/LocationService';
+import { DbService } from '../common/DbService';
+import { latLngToGrid } from '../common/GridLocator';
+import { WorldMapCanvas } from '../components/WorldMap';
 
 interface FeatureItem {
   name: string;
@@ -23,6 +29,11 @@ export struct HomePage {
   stack: NavPathStack = new NavPathStack();
   @State utcTime: string = '';
   @State utcDate: string = '';
+  @State qsos: QsoFull[] = [];
+  @State homeLat: number = 0;
+  @State homeLon: number = 0;
+  @State homeGrid: string = '';
+  @State gridCount: number = 0;
   private timerId: number = -1;
   private readonly groups: FeatureGroup[] = [
     {
@@ -83,6 +94,7 @@ export struct HomePage {
     this.timerId = setInterval(() => {
       this.updateClock();
     }, 1000);
+    this.loadMapData();
   }
 
   aboutToDisappear(): void {
@@ -98,59 +110,115 @@ export struct HomePage {
     this.utcDate = UtcClock.formatUtcDate(now);
   }
 
+  private async loadMapData(): Promise<void> {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    try {
+      const home = await LocationService.getHomeLatLng(ctx);
+      this.homeLat = home.lat;
+      this.homeLon = home.lon;
+      this.homeGrid = await LocationService.getHomeGrid(ctx);
+      this.qsos = await DbService.loadAllQsos(ctx);
+    } catch (_e) {
+      this.qsos = [];
+    }
+    const grids = new Set<string>();
+    for (const q of this.qsos) {
+      let g = q.grid;
+      if (g.length < 4 && !(q.lat === 0 && q.lon === 0)) {
+        g = latLngToGrid(q.lat, q.lon, 4);
+      }
+      if (g.length >= 4) {
+        grids.add(g.toUpperCase().substring(0, 4));
+      }
+    }
+    this.gridCount = grids.size;
+  }
+
   build() {
     Scroll() {
       Column() {
-        // 顶部 Hero
-        Column({ space: 4 }) {
+        // 顶部 Hero（紧凑，含 UTC 时间）
+        Row() {
           Row({ space: 8 }) {
             Text('HamLink')
-              .fontSize(28)
+              .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
             Text('v0.5.1')
-              .fontSize(12)
+              .fontSize(11)
               .fontColor($r('app.color.accent'))
               .backgroundColor($r('app.color.accent_soft'))
               .borderRadius(10)
               .padding({ left: 8, right: 8, top: 2, bottom: 2 })
           }
-          .width('100%')
 
-          Text('业余无线电全能工具箱')
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        .margin({ bottom: 16 })
+          Blank()
 
-        // UTC 时钟卡
-        Row() {
-          Column() {
-            Text('UTC 时间')
-              .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
+          Column({ space: 2 }) {
+            Text('UTC ' + this.utcDate)
+              .fontSize(10)
+              .fontColor($r('app.color.text_tertiary'))
+              .fontFamily('monospace')
             Text(this.utcTime)
-              .fontSize(26)
+              .fontSize(18)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
               .fontFamily('monospace')
           }
-          .alignItems(HorizontalAlign.Start)
-
-          Blank()
-
-          Text(this.utcDate)
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-            .fontFamily('monospace')
+          .alignItems(HorizontalAlign.End)
         }
         .width('100%')
-        .padding(16)
+        .margin({ bottom: 14 })
+
+        // 通联地图卡（wavelog 首页风格）
+        Column({ space: 10 }) {
+          Row() {
+            Row({ space: 6 }) {
+              Text('🗺️')
+                .fontSize(14)
+              Text('通联地图')
+                .fontSize(15)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+            }
+            Blank()
+            Text(this.qsos.length.toString() + ' 条通联 · ' + this.gridCount.toString() + ' 个网格')
+              .fontSize(11)
+              .fontColor($r('app.color.text_secondary'))
+          }
+          .width('100%')
+
+          WorldMapCanvas({
+            qsos: this.qsos,
+            showQso: true,
+            showDx: false,
+            showSat: false,
+            showGridLabels: true,
+            showWorkedGrids: true,
+            showLegend: false,
+            homeLat: this.homeLat,
+            homeLon: this.homeLon,
+            homeGrid: this.homeGrid
+          })
+            .width('100%')
+            .borderRadius(10)
+            .clip(true)
+
+          Text('展开大图 ›')
+            .fontSize(12)
+            .fontColor($r('app.color.accent'))
+            .alignSelf(ItemAlign.End)
+            .onClick(() => {
+              this.stack.pushPathByName('map', null);
+            })
+        }
+        .width('100%')
+        .padding(12)
         .borderRadius(16)
         .backgroundColor($r('app.color.card_bg'))
         .border({ width: 1, color: $r('app.color.border') })
+        .constraintSize({ maxWidth: 720 })
+        .alignSelf(ItemAlign.Center)
         .margin({ bottom: 20 })
 
         // 功能分组

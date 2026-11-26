@@ -23,6 +23,10 @@
     { "name": "warning_soft", "value": "#fdf3d7" },
     { "name": "danger", "value": "#dc2626" },
     { "name": "danger_soft", "value": "#fdeceb" },
+    { "name": "map_ocean", "value": "#cfddee" },
+    { "name": "map_land", "value": "#f1f4f8" },
+    { "name": "map_grid", "value": "#a9bcce" },
+    { "name": "map_label", "value": "#5f7183" },
     { "name": "start_window_background", "value": "#f2f4f8" }
   ]
 }
