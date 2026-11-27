@@ -3,8 +3,7 @@
  *
  * 上层 ArkTS 通过 libft8.so 调用：
  *   发送侧：
- *   - ft8Tones(message)            -> 79 个音频符号（0-7），用于展示
- *   - ft8Wave(message, baseFreq)   -> 15 秒 12kHz/16bit 单声道 PCM 波形，用于播放
+ *   - ft8WaveTx(message, baseFreq)  -> 0.5s 前导静音 + 12.64s 信号波形（12kHz/16bit 单声道）
  *   接收侧（状态机，按调用顺序）：
  *   - ft8RxStart()                 -> 初始化解码监视器（200~3000Hz）
  *   - ft8RxProcess(pcm)            -> 喂入 1920 样本（0.16 秒）块，返回一帧瀑布图行
@@ -113,42 +112,12 @@ static int encode_message(const char* message, uint8_t tones[FT8_NN], ftx_messag
     return 0;
 }
 
-static napi_value Ft8Tones(napi_env env, napi_callback_info info)
-{
-    size_t argc = 1;
-    napi_value args[1];
-    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
-    if (argc < 1) {
-        return nullptr;
-    }
-
-    size_t len = 0;
-    napi_get_value_string_utf8(env, args[0], nullptr, 0, &len);
-    if (len == 0 || len >= 256) {
-        return nullptr;
-    }
-    char* msg = (char*)malloc(len + 1);
-    napi_get_value_string_utf8(env, args[0], msg, len + 1, &len);
-
-    uint8_t tones[FT8_NN];
-    ftx_message_t packed;
-    int ok = encode_message(msg, tones, &packed);
-    free(msg);
-    if (ok != 0) {
-        return nullptr; // 报文格式无法打包，返回 undefined
-    }
-
-    napi_value arr = nullptr;
-    napi_create_array_with_length(env, FT8_NN, &arr);
-    for (int i = 0; i < FT8_NN; ++i) {
-        napi_value num = nullptr;
-        napi_create_uint32(env, tones[i], &num);
-        napi_set_element(env, arr, i, num);
-    }
-    return arr;
-}
-
-static napi_value Ft8Wave(napi_env env, napi_callback_info info)
+/**
+ * 发射用波形：0.5 秒前导静音 + 12.64 秒信号（无尾部静音）。
+ * 播放约 13.1 秒即结束，为下一时隙的解码决策留出余量；
+ * 前导静音对应标准 FT8 电台的 TX delay，便于 CAT PTT 切换。
+ */
+static napi_value Ft8WaveTx(napi_env env, napi_callback_info info)
 {
     size_t argc = 2;
     napi_value args[2];
@@ -179,22 +148,20 @@ static napi_value Ft8Wave(napi_env env, napi_callback_info info)
         return nullptr;
     }
 
-    // 12kHz 采样率，按 15 秒时隙生成（前后补静音）
     const int sample_rate = 12000;
+    const int lead = sample_rate / 2; // 0.5s 前导静音
     const int num_samples = (int)(0.5f + FT8_NN * FT8_SYMBOL_PERIOD * sample_rate);
-    const int num_silence = (int)(FT8_SLOT_TIME * sample_rate - num_samples) / 2;
-    const int num_total = num_silence + num_samples + num_silence;
+    const int num_total = lead + num_samples;
 
     void* data = nullptr;
     napi_value arraybuffer = nullptr;
-    napi_status st = napi_create_arraybuffer(env, (size_t)num_total * 2, &data, &arraybuffer);
-    if (st != napi_ok) {
+    if (napi_create_arraybuffer(env, (size_t)num_total * 2, &data, &arraybuffer) != napi_ok) {
         return nullptr;
     }
 
     float* signal = (float*)calloc((size_t)num_total, sizeof(float));
     synth_gfsk(tones, FT8_NN, (float)freq, FT8_SYMBOL_BT, FT8_SYMBOL_PERIOD, sample_rate,
-               signal + num_silence);
+               signal + lead);
 
     int16_t* pcm = (int16_t*)data;
     for (int i = 0; i < num_total; ++i) {
@@ -482,8 +449,7 @@ EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports)
 {
     napi_property_descriptor desc[] = {
-        { "ft8Tones", nullptr, Ft8Tones, nullptr, nullptr, nullptr, napi_default, nullptr },
-        { "ft8Wave", nullptr, Ft8Wave, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "ft8WaveTx", nullptr, Ft8WaveTx, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "ft8RxStart", nullptr, Ft8RxStart, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "ft8RxStop", nullptr, Ft8RxStop, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "ft8RxProcess", nullptr, Ft8RxProcess, nullptr, nullptr, nullptr, napi_default, nullptr },

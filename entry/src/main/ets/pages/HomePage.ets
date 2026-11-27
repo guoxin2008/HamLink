@@ -41,8 +41,7 @@ export struct HomePage {
       icon: '📡',
       items: [
         { name: '电码练习', route: 'morse', icon: '📢', desc: '摩尔斯收发训练' },
-        { name: 'FT8 发送', route: 'ft8', icon: '📶', desc: '报文编码播放' },
-        { name: 'FT8 接收', route: 'ft8rx', icon: '🎧', desc: '麦克风实时解码' },
+        { name: 'FT8 收发', route: 'ft8trcv', icon: '📡', desc: '收发一体·自动应答' },
         { name: '电台控制', route: 'radio', icon: '📻', desc: 'CAT 串口连接' },
         { name: 'APRS', route: 'aprs', icon: '🧭', desc: '位置信标与消息' },
         { name: 'SOTA/POTA', route: 'sotapota', icon: '⛰️', desc: '户外激活管理' }

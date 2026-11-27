@@ -6,19 +6,13 @@
 // ==================== 发送侧 ====================
 
 /**
- * 把 FT8 报文编码为 79 个音频符号（0-7）
- * @param message FT8 报文，如 "CQ AB1CD FN42"
- * @returns 79 个符号数值的数组；报文无法打包时返回 null
- */
-export const ft8Tones: (message: string) => number[] | null;
-
-/**
- * 把 FT8 报文合成为可播放的音频波形
+ * 把 FT8 报文合成为发射用音频波形（收发一体专用）
+ * 0.5 秒前导静音 + 12.64 秒信号，无尾部静音，播放约 13.1 秒即止
  * @param message FT8 报文
- * @param baseFreqHz 音频基频（符号 0 对应的频率，一般 400~1500Hz）
- * @returns 15 秒 / 12000Hz / 16bit / 单声道 PCM 的 ArrayBuffer；失败返回 null
+ * @param baseFreqHz 音频基频（200~3000Hz）
+ * @returns 12000Hz / 16bit / 单声道 PCM 的 ArrayBuffer；失败返回 null
  */
-export const ft8Wave: (message: string, baseFreqHz: number) => ArrayBuffer | null;
+export const ft8WaveTx: (message: string, baseFreqHz: number) => ArrayBuffer | null;
 
 // ==================== 接收侧（状态机） ====================
 

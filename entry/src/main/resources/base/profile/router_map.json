@@ -6,19 +6,14 @@
       "buildFunction": "MorseBuilder"
     },
     {
-      "name": "ft8",
-      "pageSourceFile": "src/main/ets/pages/FT8Page.ets",
-      "buildFunction": "Ft8Builder"
+      "name": "ft8trcv",
+      "pageSourceFile": "src/main/ets/pages/FT8TrcvPage.ets",
+      "buildFunction": "Ft8TrcvBuilder"
     },
     {
       "name": "radio",
       "pageSourceFile": "src/main/ets/pages/RadioPage.ets",
       "buildFunction": "RadioBuilder"
-    },
-    {
-      "name": "ft8rx",
-      "pageSourceFile": "src/main/ets/pages/FT8RxPage.ets",
-      "buildFunction": "Ft8RxBuilder"
     },
     {
       "name": "dxcluster",

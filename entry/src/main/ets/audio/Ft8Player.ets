@@ -1,5 +1,6 @@
 /**
  * FT8 音频播放器：以 12kHz 采样率流式播放原生层生成的 PCM 波形
+ * 支持 abort() 中断当前播放（用于「停止发射」立即停声）
  */
 import { audio } from '@kit.AudioKit';
 
@@ -8,6 +9,7 @@ const SAMPLE_RATE: number = 12000;
 export class Ft8Player {
   private renderer: audio.AudioRenderer | null = null;
   private busy: boolean = false;
+  private aborted: boolean = false;
 
   private async ensureRenderer(): Promise<audio.AudioRenderer> {
     if (this.renderer === null) {
@@ -41,6 +43,7 @@ export class Ft8Player {
     }
     const r = await this.ensureRenderer();
     this.busy = true;
+    this.aborted = false;
     const total = pcm.byteLength;
     let offset: number = 0;
     try {
@@ -61,16 +64,31 @@ export class Ft8Player {
       const durationMs = total / 2 / SAMPLE_RATE * 1000;
       const startAt = Date.now();
       await r.start();
-      // 等待缓冲区播完
-      const elapsed = Date.now() - startAt;
-      const remain = durationMs - elapsed + 300;
-      if (remain > 0) {
-        await this.sleep(remain);
+      // 等待缓冲区播完（可被 abort 打断）
+      while (true) {
+        const elapsed = Date.now() - startAt;
+        const remain = durationMs - elapsed + 300;
+        if (this.aborted || remain <= 0) {
+          break;
+        }
+        await this.sleep(Math.min(100, remain));
       }
       await r.stop();
     } finally {
       r.off('writeData');
       this.busy = false;
+    }
+  }
+
+  /** 中断当前播放（play 的等待循环退出并立即停声） */
+  async abort(): Promise<void> {
+    this.aborted = true;
+    if (this.renderer !== null) {
+      try {
+        await this.renderer.stop();
+      } catch (e) {
+        // 未在播放时忽略
+      }
     }
   }
 
