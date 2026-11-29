@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.example.hamlink",
     "vendor": "hamlink",
-    "versionCode": 7001000,
-    "versionName": "0.7.1",
+    "versionCode": 7002000,
+    "versionName": "0.7.2",
     "icon": "$media:app",
     "label": "$string:app_name"
   }

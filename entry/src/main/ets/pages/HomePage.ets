@@ -9,6 +9,7 @@ import { QsoFull } from '../common/QsoAnalyzer';
 import { LocationService } from '../common/LocationService';
 import { DbService } from '../common/DbService';
 import { latLngToGrid } from '../common/GridLocator';
+import { SpaceWeatherService } from '../common/SpaceWeatherService';
 import { WorldMapCanvas } from '../components/WorldMap';
 
 interface FeatureItem {
@@ -96,6 +97,8 @@ export struct HomePage {
       this.updateClock();
     }, 1000);
     this.loadMapData();
+    // 静默检查空间天气：K ≥ 5 地磁暴时本地通知（6 小时节流）
+    SpaceWeatherService.checkStormAlert(this.getUIContext().getHostContext() as common.UIAbilityContext);
   }
 
   aboutToDisappear(): void {
@@ -145,7 +148,7 @@ export struct HomePage {
               .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
-            Text('v0.7.1')
+            Text('v0.7.2')
               .fontSize(11)
               .fontColor($r('app.color.accent'))
               .backgroundColor($r('app.color.accent_soft'))

@@ -2,7 +2,10 @@
  * 竞赛日历页（v0.5.1 新增）
  * 内置全年主要业余无线电竞赛日程
  * 显示日期、模式、频段、Cabrillo格式、规则链接
+ * v0.7.2：支持开赛前 30 分钟本地提醒（按 00:00 UTC 估算，应用退出后仍有效）
  */
+import { ContestReminderService } from '../common/ContestReminderService';
+import { common } from '@kit.AbilityKit';
 
 /** 竞赛事件 */
 interface ContestEvent {
@@ -98,9 +101,51 @@ const MONTH_ZH: string[] = ['全部', '1月', '2月', '3月', '4月', '5月', '6
 export struct ContestCalendarPage {
   @State selectedMonth: number = 0;  // 0=全部
   @State filteredContests: ContestEvent[] = [];
+  @State reminderNames: string[] = [];
 
   aboutToAppear(): void {
     this.filterContests();
+    this.loadReminderStates();
+  }
+
+  private ctx(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  /** 恢复已设提醒状态 */
+  private async loadReminderStates(): Promise<void> {
+    const names: string[] = [];
+    for (const c of CONTESTS) {
+      if (await ContestReminderService.isScheduled(this.ctx(), c.name)) {
+        names.push(c.name);
+      }
+    }
+    this.reminderNames = names;
+  }
+
+  private hasReminder(name: string): boolean {
+    return this.reminderNames.indexOf(name) >= 0;
+  }
+
+  /** 设置/取消竞赛开赛提醒 */
+  private async toggleReminder(c: ContestEvent): Promise<void> {
+    if (this.hasReminder(c.name)) {
+      await ContestReminderService.cancel(this.ctx(), c.name);
+      this.reminderNames = this.reminderNames.filter((n: string): boolean => n !== c.name);
+      this.getUIContext().getPromptAction().showToast({ message: '已取消「' + c.name + '」的提醒' });
+      return;
+    }
+    const r = await ContestReminderService.schedule(this.ctx(), c.name, c.startDate, c.duration);
+    if (r === 0) {
+      this.reminderNames.push(c.name);
+      this.getUIContext().getPromptAction().showToast({
+        message: '已设置提醒：开赛前 30 分钟（按 ' + c.startDate + ' 00:00 UTC 估算）'
+      });
+    } else if (r === 1) {
+      this.getUIContext().getPromptAction().showToast({ message: '该竞赛即将开始或已开始，无需提醒' });
+    } else {
+      this.getUIContext().getPromptAction().showToast({ message: '提醒设置失败，请检查通知权限' });
+    }
   }
 
   private filterContests(): void {
@@ -165,6 +210,15 @@ export struct ContestCalendarPage {
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.text_primary'))
                   .layoutWeight(1)
+                Text(this.hasReminder(c.name) ? '🔔' : '🔕')
+                  .fontSize(15)
+                  .fontColor(this.hasReminder(c.name)
+                    ? $r('app.color.accent') : $r('app.color.text_disabled'))
+                  .width(26)
+                  .textAlign(TextAlign.Center)
+                  .onClick(() => {
+                    this.toggleReminder(c);
+                  })
                 Text(c.mode)
                   .fontSize(10)
                   .fontColor('#ffffff')
