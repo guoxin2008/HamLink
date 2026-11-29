@@ -4,6 +4,7 @@
  * 显示卫星频段信息（上下行频率/模式）
  */
 import { SatelliteService, Satellite, SatellitePass, DopplerResult, SatellitePosition } from '../common/SatelliteService';
+import { SatReminderService } from '../common/SatReminderService';
 import { LocationService } from '../common/LocationService';
 import { gridToLatLng } from '../common/GridLocator';
 import { RadioManager } from '../common/RadioManager';
@@ -20,6 +21,7 @@ export struct SatellitePage {
   @State loading: boolean = false;
   @State homeGrid: string = '';
   @State currentTime: number = Date.now();
+  @State reminderKeys: string[] = [];
 
   // 多普勒频偏
   @State doppler: DopplerResult | null = null;
@@ -140,10 +142,51 @@ export struct SatellitePage {
           resolve(result);
         }, 100);
       });
+      this.loadReminderStates();
     } catch (e) {
       this.getUIContext().getPromptAction().showToast({ message: '计算失败: ' + (e as Error).message });
     }
     this.loading = false;
+  }
+
+  private ctx(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  /** 刷新当前过境列表的提醒状态（应用退出后代理提醒仍有效） */
+  private async loadReminderStates(): Promise<void> {
+    const keys: string[] = [];
+    for (const pass of this.passes) {
+      if (await SatReminderService.isScheduled(this.ctx(), pass.aosTimestamp)) {
+        keys.push(pass.aosTimestamp.toString());
+      }
+    }
+    this.reminderKeys = keys;
+  }
+
+  private hasReminder(key: string): boolean {
+    return this.reminderKeys.indexOf(key) >= 0;
+  }
+
+  /** 设置/取消某次过境的本地提醒（过境前 5 分钟） */
+  private async toggleReminder(pass: SatellitePass): Promise<void> {
+    const key = pass.aosTimestamp.toString();
+    if (this.hasReminder(key)) {
+      await SatReminderService.cancel(this.ctx(), pass.aosTimestamp);
+      this.reminderKeys = this.reminderKeys.filter((k: string): boolean => k !== key);
+      this.getUIContext().getPromptAction().showToast({ message: '已取消该次过境提醒' });
+      return;
+    }
+    const sat = this.satellites[this.selectedIdx];
+    const r = await SatReminderService.schedule(this.ctx(), sat.name, pass.aosTimestamp, pass.maxElevation, pass.duration);
+    if (r === 0) {
+      this.reminderKeys.push(key);
+      this.getUIContext().getPromptAction().showToast({ message: '已设置提醒，过境前 5 分钟通知你' });
+    } else if (r === 1) {
+      this.getUIContext().getPromptAction().showToast({ message: '距过境不足 5 分钟，无法设置提醒' });
+    } else {
+      this.getUIContext().getPromptAction().showToast({ message: '提醒设置失败，请在系统设置中开启通知权限' });
+    }
   }
 
   /** 倒计时到下次过境 */
@@ -331,6 +374,12 @@ export struct SatellitePage {
                 .fontSize(12).fontColor($r('app.color.text_secondary'))
               Text(`方位: ${this.passes[0].aosAzimuth.toString()}° → ${this.passes[0].losAzimuth.toString()}° (${SatelliteService.azimuthText(this.passes[0].maxAzimuth)})`)
                 .fontSize(12).fontColor($r('app.color.purple'))
+              Button(this.hasReminder(this.passes[0].aosTimestamp.toString()) ? '🔔 已设提醒，点击取消' : '🔔 提醒我（过境前 5 分钟）')
+                .fontSize(13)
+                .backgroundColor(this.hasReminder(this.passes[0].aosTimestamp.toString())
+                  ? $r('app.color.accent') : $r('app.color.success_strong'))
+                .margin({ top: 4 })
+                .onClick(() => { this.toggleReminder(this.passes[0]); })
             }
             .width('100%')
             .padding(16)
@@ -376,6 +425,15 @@ export struct SatellitePage {
               Text(`${Math.floor(pass.duration / 60).toString()}:${(pass.duration % 60 < 10 ? '0' : '')}${(pass.duration % 60).toString()}`)
                 .fontSize(11).fontColor($r('app.color.text_secondary'))
                 .width(45)
+
+              // 过境提醒开关
+              Text(this.hasReminder(pass.aosTimestamp.toString()) ? '🔔' : '🔕')
+                .fontSize(16)
+                .fontColor(this.hasReminder(pass.aosTimestamp.toString())
+                  ? $r('app.color.accent') : $r('app.color.text_disabled'))
+                .width(26)
+                .textAlign(TextAlign.Center)
+                .onClick(() => { this.toggleReminder(pass); })
             }
             .width('100%')
             .padding(10)
@@ -391,6 +449,8 @@ export struct SatellitePage {
             Text('· 预测基于开普勒轨道模型，精度约 ±2 分钟')
               .fontSize(12).fontColor($r('app.color.text_disabled'))
             Text('· 建议在实际通联前 10 分钟开始收听')
+              .fontSize(12).fontColor($r('app.color.text_disabled'))
+            Text('· 点击 🔔 可设置过境前 5 分钟提醒（应用退出后仍有效）')
               .fontSize(12).fontColor($r('app.color.text_disabled'))
             Text('· 在「定位」页设置本台网格后自动使用准确坐标')
               .fontSize(12).fontColor($r('app.color.text_disabled'))

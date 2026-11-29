@@ -74,6 +74,7 @@ export struct HomePage {
       items: [
         { name: '呼号查询', route: 'callsign', icon: '🪪', desc: '呼号数据库检索' },
         { name: '考试练习', route: 'exam', icon: '🎓', desc: 'HamCQ 验证题库' },
+        { name: '天线计算', route: 'antenna', icon: '📐', desc: '振子尺寸计算' },
         { name: '通联地图', route: 'map', icon: '🗺️', desc: 'QSO 分布地图' },
         { name: '定位工具', route: 'location', icon: '📍', desc: '网格坐标定位' },
         { name: '云同步', route: 'sync', icon: '☁️', desc: 'eQSL / LOTW' },
@@ -144,7 +145,7 @@ export struct HomePage {
               .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
-            Text('v0.7.0')
+            Text('v0.7.1')
               .fontSize(11)
               .fontColor($r('app.color.accent'))
               .backgroundColor($r('app.color.accent_soft'))

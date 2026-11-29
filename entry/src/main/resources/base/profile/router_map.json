@@ -81,6 +81,11 @@
       "buildFunction": "SyncBuilder"
     },
     {
+      "name": "antenna",
+      "pageSourceFile": "src/main/ets/pages/AntennaPage.ets",
+      "buildFunction": "AntennaBuilder"
+    },
+    {
       "name": "bandplan",
       "pageSourceFile": "src/main/ets/pages/BandPlanPage.ets",
       "buildFunction": "BandPlanBuilder"
