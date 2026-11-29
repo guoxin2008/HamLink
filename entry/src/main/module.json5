@@ -70,6 +70,22 @@
           }
         ]
       }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "HamLinkWidgetAbility",
+        "srcEntry": "./ets/widget/HamLinkWidgetAbility.ets",
+        "label": "$string:EntryAbility_label",
+        "description": "$string:HamLinkCard_desc",
+        "type": "form",
+        "exported": true,
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
+      }
     ]
   }
 }

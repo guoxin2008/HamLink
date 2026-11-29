@@ -1,0 +1,22 @@
+{
+  "forms": [
+    {
+      "name": "HamLinkCard",
+      "displayName": "$string:HamLinkCard_name",
+      "description": "$string:HamLinkCard_desc",
+      "src": "./ets/widget/HamLinkWidget.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720
+      },
+      "isDefault": true,
+      "colorMode": "auto",
+      "supportDimensions": [
+        "2*2"
+      ],
+      "defaultDimension": "2*2",
+      "updateEnabled": true,
+      "updateDuration": 2
+    }
+  ]
+}

@@ -5,6 +5,8 @@
     { "name": "EntryAbility_label", "value": "HamLink" },
     { "name": "location_reason", "value": "用于确定本台网格定位，计算通联距离和方位角" },
     { "name": "bluetooth_reason", "value": "通过蓝牙串口连接电台进行 CAT 控制" },
-    { "name": "microphone_reason", "value": "用于采集音频以接收和解码 FT8/CW 信号" }
+    { "name": "microphone_reason", "value": "用于采集音频以接收和解码 FT8/CW 信号" },
+    { "name": "HamLinkCard_name", "value": "太阳活动" },
+    { "name": "HamLinkCard_desc", "value": "实时太阳通量与地磁指数桌面卡片" }
   ]
 }

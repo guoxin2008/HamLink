@@ -98,8 +98,8 @@ export struct HomePage {
       this.updateClock();
     }, 1000);
     this.loadMapData();
-    // 静默检查空间天气：K ≥ 5 地磁暴时本地通知（6 小时节流）
-    SpaceWeatherService.checkStormAlert(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    // 静默刷新空间天气：缓存供桌面卡片读取，K ≥ 5 地磁暴时本地通知（6 小时节流）
+    SpaceWeatherService.refreshSolarData(this.getUIContext().getHostContext() as common.UIAbilityContext);
   }
 
   aboutToDisappear(): void {
@@ -149,7 +149,7 @@ export struct HomePage {
               .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
-            Text('v0.7.3')
+            Text('v0.8.0')
               .fontSize(11)
               .fontColor($r('app.color.accent'))
               .backgroundColor($r('app.color.accent_soft'))
