@@ -53,6 +53,7 @@ export struct HomePage {
       icon: '🌍',
       items: [
         { name: 'DX 集群', route: 'dxcluster', icon: '🌐', desc: '实时 Spot 信息' },
+        { name: 'RBN 监测', route: 'rbn', icon: '🛰️', desc: '信号被抄收反馈' },
         { name: '传播预测', route: 'propagation', icon: '☀️', desc: 'SFI / K 指数' },
         { name: '卫星过境', route: 'satellite', icon: '🛰️', desc: '过境时间预报' },
         { name: '竞赛日历', route: 'contestcal', icon: '📅', desc: '全年赛事安排' },
@@ -148,7 +149,7 @@ export struct HomePage {
               .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
-            Text('v0.7.2')
+            Text('v0.7.3')
               .fontSize(11)
               .fontColor($r('app.color.accent'))
               .backgroundColor($r('app.color.accent_soft'))

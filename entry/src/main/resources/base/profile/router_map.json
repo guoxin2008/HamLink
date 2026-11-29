@@ -31,6 +31,11 @@
       "buildFunction": "CallsignBuilder"
     },
     {
+      "name": "rbn",
+      "pageSourceFile": "src/main/ets/pages/RbnPage.ets",
+      "buildFunction": "RbnBuilder"
+    },
+    {
       "name": "propagation",
       "pageSourceFile": "src/main/ets/pages/PropagationPage.ets",
       "buildFunction": "PropagationBuilder"
