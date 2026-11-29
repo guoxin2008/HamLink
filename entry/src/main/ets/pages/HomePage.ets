@@ -42,6 +42,7 @@ export struct HomePage {
       icon: '📡',
       items: [
         { name: '电码练习', route: 'morse', icon: '📢', desc: '摩尔斯收发训练' },
+        { name: 'CW 解码', route: 'cwdecoder', icon: '🎧', desc: '音频实时抄收' },
         { name: 'FT8 收发', route: 'ft8trcv', icon: '📡', desc: '收发一体·自动应答' },
         { name: '电台控制', route: 'radio', icon: '📻', desc: 'CAT 串口连接' },
         { name: 'APRS', route: 'aprs', icon: '🧭', desc: '位置信标与消息' },
@@ -149,7 +150,7 @@ export struct HomePage {
               .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
-            Text('v0.8.0')
+            Text('v0.9.0')
               .fontSize(11)
               .fontColor($r('app.color.accent'))
               .backgroundColor($r('app.color.accent_soft'))

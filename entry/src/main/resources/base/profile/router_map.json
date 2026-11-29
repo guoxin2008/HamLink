@@ -6,6 +6,11 @@
       "buildFunction": "MorseBuilder"
     },
     {
+      "name": "cwdecoder",
+      "pageSourceFile": "src/main/ets/pages/CwDecoderPage.ets",
+      "buildFunction": "CwDecoderBuilder"
+    },
+    {
       "name": "ft8trcv",
       "pageSourceFile": "src/main/ets/pages/FT8TrcvPage.ets",
       "buildFunction": "Ft8TrcvBuilder"
