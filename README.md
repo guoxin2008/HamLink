@@ -68,6 +68,7 @@
 - **ArkTS / ArkUI**（声明式 UI，V1 状态管理）
 - **C++ NAPI**：FT8 编解码（[ft8_lib](entry/src/main/cpp/ft8_lib)，MIT © Kārlis Goba）+ kissfft
 - **关系型数据库**（relationalStore / SQLite）存储 QSO 与配置
+- **关键资产存储**（AssetStore Kit）加密保管密码 / API Key 等敏感凭据，读取时自动迁移并清除旧明文
 - **Canvas** 自绘世界地图与瀑布图
 - **拉模式音频**（`writeData`/`readData` 回调）实现低延迟采集播放
 

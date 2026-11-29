@@ -10,6 +10,7 @@ import { relationalStore } from '@kit.ArkData';
 import { lookupDxcc } from '../common/DxccDatabase';
 import { gridToLatLng, distanceKm, bearingDeg, bearingText } from '../common/GridLocator';
 import { LocationService } from '../common/LocationService';
+import { SecureStore } from '../common/SecureStore';
 
 interface CachedCall {
   callsign: string;
@@ -42,7 +43,10 @@ export struct CallsignPage {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     preferences.getPreferences(ctx, 'hamlink_settings').then((p: preferences.Preferences) => {
       this.user = p.getSync('hamqth_user', '') as string;
-      this.pass = p.getSync('hamqth_pass', '') as string;
+    });
+    // 密码走关键资产安全存储（自动迁移旧明文）
+    SecureStore.get(ctx, 'hamqth_pass').then((v: string) => {
+      this.pass = v;
     });
     LocationService.getHomeGrid(ctx).then((g: string) => { this.homeGrid = g; });
     this.initDb();
@@ -121,9 +125,9 @@ export struct CallsignPage {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     preferences.getPreferences(ctx, 'hamlink_settings').then((p: preferences.Preferences) => {
       p.putSync('hamqth_user', this.user);
-      p.putSync('hamqth_pass', this.pass);
       p.flush();
     });
+    SecureStore.put(ctx, 'hamqth_pass', this.pass);
   }
 
   private async getSession(): Promise<string> {

@@ -5,13 +5,15 @@
  * ClubLog: PUT ADIF 上传
  * Wavelog: POST ADIF 上传（自建日志系统）
  *
- * 凭据和 .p12 证书统一存储在 preferences: hamlink_settings
+ * 非敏感配置存 preferences: hamlink_settings；
+ * 密码/API Key/.p12 证书等敏感凭据经 SecureStore 存入系统关键资产（AssetStore Kit）
  */
 import { httpGet, httpPostJson, httpPut } from './HttpUtil';
 import { http } from '@kit.NetworkKit';
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { lotwGetCertInfo, lotwSignTq8 } from 'libft8.so';
+import { SecureStore } from './SecureStore';
 
 /** 手动统计子串出现次数（大小写不敏感） */
 function countSubstring(text: string, sub: string): number {
@@ -84,45 +86,45 @@ export interface SyncQsoItem {
 
 export class SyncService {
 
-  /** 加载全部同步配置 */
+  /** 加载全部同步配置（敏感凭据走 SecureStore/关键资产，非敏感项留 Preferences） */
   static async loadConfig(ctx: common.UIAbilityContext): Promise<SyncConfig> {
     const p = await preferences.getPreferences(ctx, 'hamlink_settings');
     return {
       lotwUser: p.getSync('lotw_user', '') as string,
-      lotwPass: p.getSync('lotw_pass', '') as string,
-      lotwP12: p.getSync('lotw_p12', '') as string,
-      lotwP12Pass: p.getSync('lotw_p12_pass', '') as string,
-      qrzKey: p.getSync('qrz_key', '') as string,
+      lotwPass: await SecureStore.get(ctx, 'lotw_pass'),
+      lotwP12: await SecureStore.get(ctx, 'lotw_p12'),
+      lotwP12Pass: await SecureStore.get(ctx, 'lotw_p12_pass'),
+      qrzKey: await SecureStore.get(ctx, 'qrz_key'),
       clublogEmail: p.getSync('clublog_email', '') as string,
-      clublogPass: p.getSync('clublog_pass', '') as string,
+      clublogPass: await SecureStore.get(ctx, 'clublog_pass'),
       clublogCallsign: p.getSync('clublog_callsign', '') as string,
-      clublogApi: p.getSync('clublog_api', '') as string,
+      clublogApi: await SecureStore.get(ctx, 'clublog_api'),
       wavelogUrl: p.getSync('wavelog_url', '') as string,
-      wavelogKey: p.getSync('wavelog_key', '') as string,
+      wavelogKey: await SecureStore.get(ctx, 'wavelog_key'),
       wavelogProfile: p.getSync('wavelog_profile', '') as string,
       eqslUser: p.getSync('eqsl_user', '') as string,
-      eqslPass: p.getSync('eqsl_pass', '') as string,
+      eqslPass: await SecureStore.get(ctx, 'eqsl_pass'),
     };
   }
 
-  /** 保存全部同步配置 */
+  /** 保存全部同步配置（敏感凭据写入关键资产，成功后清除明文） */
   static async saveConfig(ctx: common.UIAbilityContext, cfg: SyncConfig): Promise<void> {
     const p = await preferences.getPreferences(ctx, 'hamlink_settings');
     await p.put('lotw_user', cfg.lotwUser);
-    await p.put('lotw_pass', cfg.lotwPass);
-    await p.put('lotw_p12', cfg.lotwP12);
-    await p.put('lotw_p12_pass', cfg.lotwP12Pass);
-    await p.put('qrz_key', cfg.qrzKey);
     await p.put('clublog_email', cfg.clublogEmail);
-    await p.put('clublog_pass', cfg.clublogPass);
     await p.put('clublog_callsign', cfg.clublogCallsign);
-    await p.put('clublog_api', cfg.clublogApi);
     await p.put('wavelog_url', cfg.wavelogUrl);
-    await p.put('wavelog_key', cfg.wavelogKey);
     await p.put('wavelog_profile', cfg.wavelogProfile);
     await p.put('eqsl_user', cfg.eqslUser);
-    await p.put('eqsl_pass', cfg.eqslPass);
     await p.flush();
+    await SecureStore.put(ctx, 'lotw_pass', cfg.lotwPass);
+    await SecureStore.put(ctx, 'lotw_p12', cfg.lotwP12);
+    await SecureStore.put(ctx, 'lotw_p12_pass', cfg.lotwP12Pass);
+    await SecureStore.put(ctx, 'qrz_key', cfg.qrzKey);
+    await SecureStore.put(ctx, 'clublog_pass', cfg.clublogPass);
+    await SecureStore.put(ctx, 'clublog_api', cfg.clublogApi);
+    await SecureStore.put(ctx, 'wavelog_key', cfg.wavelogKey);
+    await SecureStore.put(ctx, 'eqsl_pass', cfg.eqslPass);
   }
 
   /**
