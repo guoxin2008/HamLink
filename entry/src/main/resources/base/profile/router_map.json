@@ -16,6 +16,11 @@
       "buildFunction": "RadioBuilder"
     },
     {
+      "name": "exam",
+      "pageSourceFile": "src/main/ets/pages/ExamPage.ets",
+      "buildFunction": "ExamBuilder"
+    },
+    {
       "name": "dxcluster",
       "pageSourceFile": "src/main/ets/pages/DxClusterPage.ets",
       "buildFunction": "DxClusterBuilder"

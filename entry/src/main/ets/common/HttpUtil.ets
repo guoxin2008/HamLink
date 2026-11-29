@@ -16,7 +16,9 @@ export function httpGet(url: string, timeoutMs: number = 10000): Promise<string>
       readTimeout: timeoutMs
     }).then((resp: http.HttpResponse) => {
       client.destroy();
-      if (typeof resp.result === 'string') {
+      if (resp.responseCode >= 400) {
+        reject(new Error(`HTTP ${resp.responseCode}`));
+      } else if (typeof resp.result === 'string') {
         resolve(resp.result);
       } else {
         reject(new Error(`HTTP 状态码异常: ${resp.responseCode}`));
@@ -41,7 +43,9 @@ export function httpPostJson(url: string, body: string, timeoutMs: number = 1500
       readTimeout: timeoutMs
     }).then((resp: http.HttpResponse) => {
       client.destroy();
-      if (typeof resp.result === 'string') {
+      if (resp.responseCode >= 400) {
+        reject(new Error(`HTTP ${resp.responseCode}`));
+      } else if (typeof resp.result === 'string') {
         resolve(resp.result);
       } else {
         reject(new Error(`HTTP 状态码异常: ${resp.responseCode}`));
