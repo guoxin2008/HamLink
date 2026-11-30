@@ -49,7 +49,7 @@ export struct LocationPage {
       const msg = (e as Error).message;
       if (msg.includes('permission') || msg.includes('Permission') || msg.includes('授权')) {
         this.permDenied = true;
-        this.error = '需要位置权限：设置 → 应用 → HamLink → 位置信息 → 允许';
+        this.error = '需要位置权限：设置 → 应用 → 业余无线电工具箱 → 位置信息 → 允许';
       } else {
         this.error = '定位失败: ' + msg;
       }

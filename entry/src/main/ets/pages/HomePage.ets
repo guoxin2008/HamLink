@@ -146,9 +146,10 @@ export struct HomePage {
         // 顶部 Hero（紧凑，含 UTC 时间）
         Row() {
           Row({ space: 8 }) {
-            Text('HamLink')
-              .fontSize(26)
+            Text('业余无线电工具箱')
+              .fontSize(22)
               .fontWeight(FontWeight.Bold)
+              .maxLines(1)
               .fontColor($r('app.color.text_primary'))
             Text('v1.0.0')
               .fontSize(11)

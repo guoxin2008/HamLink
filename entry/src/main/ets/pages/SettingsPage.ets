@@ -176,7 +176,7 @@ export struct SettingsPage {
 
           if (this.showAbout) {
             Column({ space: 4 }) {
-              Text('HamLink v0.4.6').fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+              Text('业余无线电工具箱 v1.0.0').fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
               Text('鸿蒙原生业余无线电通联管理平台').fontSize(12).fontColor($r('app.color.text_secondary'))
               Text('').fontSize(10)
               Text('功能：电码训练 | FT8 编解码 | 呼号查询 | 传播预测 | 通联日志 | 统计分析 | 地图通联 | 北斗定位 | 四路云同步 | CAT 控制 | DX Cluster | 卫星预报 | ADIF 导入导出 | 多语言')
