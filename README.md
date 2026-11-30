@@ -3,7 +3,7 @@
 **业余无线电全能工具箱** —— 一个为 HarmonyOS（鸿蒙）打造的 HAM 一站式 App，覆盖通联、观测、记录、户外激活等 21 项功能。
 
 ![HarmonyOS](https://img.shields.io/badge/HarmonyOS-NEXT%2FAPI12+-0a0a0a?logo=harmonyos)
-![Version](https://img.shields.io/badge/version-v0.5.1-blue)
+![Version](https://img.shields.io/badge/version-v1.0.0-blue)
 ![License](https://img.shields.io/badge/ft8__lib-MIT-green)
 
 ## 📸 界面预览
@@ -108,6 +108,23 @@ HamLink
 ## ⚠️ 免责声明
 
 使用本 App 的发信、信标等功能**需要持有所在国家或地区颁发的业余无线电操作执照**，并遵守当地无线电管理法规。APRS / FT8 发送等操作产生的任何后果由使用者自行承担。
+
+## 📜 版本历史
+
+| 版本 | 主要内容 |
+|---|---|
+| v1.0.0 | 全部 21 项功能真机走查通过，v1.0 发布 |
+| v0.9.3 | 修复 @Builder 按值传参快照导致的渲染不刷新（传播/天线/时钟/考试 4 页）；频率输入框支持小数（NUMBER_DECIMAL） |
+| v0.9.2 | netSocket 域名 DNS 预解析（resolveHost）+ 友好网络错误提示；DX 集群预设服务器更新为大陆可达节点 |
+| v0.9.1 | 敏感凭据迁移 AssetStore Kit 关键资产加密存储，自动清理旧明文 |
+| v0.9.0 | CW 音频解码器：Goertzel 侧音提取、自适应 WPM 跟踪 |
+| v0.8.0 | 2x2「太阳活动」桌面服务卡片；地磁暴告警标签解析修复 |
+| v0.7.3 | RBN 反向信标网络信号监测 |
+| v0.7.2 | 竞赛开赛提醒 + 地磁暴自动告警 |
+| v0.7.1 | 天线计算器 + 卫星过境本地提醒 |
+| v0.7.0 | 考试练习（HamCQ 社区 2025 版题库） |
+| v0.6.0 | FT8 收发一体：15s 时隙调度 + CQ 自动应答状态机 |
+| v0.5.1 | 首个完整版本：世界地图、Maidenhead 网格、通联地图 |
 
 ## 📄 开源协议
 
