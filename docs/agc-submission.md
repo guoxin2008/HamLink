@@ -64,3 +64,11 @@ https://guoxin2008.github.io/HamLink/privacy.html
 4. 「用户与访问」→ 证书管理：申请发布证书（.cer）与发布 Profile（.p7b）
 5. 本地配置 release 签名后构建 .app 包上传
 6. 提交审核
+
+## 发布证书指纹（备案/平台校验备用）
+- 证书主体：郭昕（个人，与开发者账号主体一致）
+- 有效期：2026-11-30 ~ 2029-11-30
+- SHA1 指纹：97DB0EA9F800EC9BE917C5FF9B0B8EDFAFFBAA08
+- SHA256 指纹：FEF93CAF89D8400624BF76FF4052C62B96C887C35C72A537F7BBF4DD508DA808
+- MD5 指纹：0CF0A50EB84C481C898EB7F1780CA084
+- 公钥(Base64)：BAO5wbvK5pa9+VoJnKwbydGkj8MX//+suTYr3MsmM0WEHYXS3YesCC7fFDjuXwpBXYUvod82Dm5vPFmg921oRDw=
