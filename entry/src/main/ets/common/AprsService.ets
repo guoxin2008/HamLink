@@ -6,6 +6,7 @@
 import { socket } from '@kit.NetworkKit';
 import { common } from '@kit.AbilityKit';
 import { gridToLatLng } from './GridLocator';
+import { resolveHost } from './HttpUtil';
 
 /** APRS 位置信息 */
 export interface AprsPosition {
@@ -129,8 +130,10 @@ export class AprsService {
 
     try {
       this.socket = socket.constructTCPSocketInstance();
+      // netSocket 不支持域名直连，先做 DNS 解析
+      const serverIp = await resolveHost(this.server);
       const option: socket.TCPConnectOptions = {
-        address: { address: this.server, port: APRS_PORT, family: 1 },
+        address: { address: serverIp, port: APRS_PORT, family: 1 },
         timeout: 10000
       };
       await this.socket.connect(option);

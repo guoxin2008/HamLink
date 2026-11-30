@@ -2,9 +2,34 @@
  * 通用网络请求与数据提取工具
  * 支持 GET / POST JSON / PUT（文本/ADIF）/ 表单 POST
  * 以及 XML 标签提取（HamQTH/QRZ XML API 用）
+ * 以及域名 DNS 解析（netSocket 仅支持 IP 直连，不支持域名）
  */
-import { http } from '@kit.NetworkKit';
+import { http, connection } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+
+/**
+ * 域名解析为 IPv4 地址（Socket 连接前置步骤）
+ * 已是 IPv4 字面量则原样返回；解析失败抛错
+ */
+export async function resolveHost(host: string): Promise<string> {
+  if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) {
+    return host;
+  }
+  const addrs = await connection.getAddressesByName(host);
+  if (addrs.length === 0 || addrs[0].address === '') {
+    throw new Error('DNS 解析失败: ' + host);
+  }
+  return addrs[0].address;
+}
+
+/** Socket 连接失败错误消息友好化（RBN / DX Cluster 等共用） */
+export function friendlyNetError(err: Error): string {
+  const msg = err.message;
+  if (msg.includes('Operation in progress') || msg.includes('timed out') || msg.includes('Timeout')) {
+    return '连接失败: 服务器不可达或网络受限，请检查网络后重试';
+  }
+  return '连接失败: ' + msg;
+}
 
 export function httpGet(url: string, timeoutMs: number = 10000): Promise<string> {
   return new Promise<string>((resolve, reject) => {

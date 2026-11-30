@@ -12,6 +12,7 @@
  *   → spotter=BG1ABC, freq=14074.0kHz, dxCall=JA1XYZ, comment=FT8 -12dB, time=1932Z
  */
 import netSocket from '@ohos.net.socket';
+import { resolveHost, friendlyNetError } from './HttpUtil';
 import { lookupDxcc, DxccEntity } from './DxccDatabase';
 import { gridToLatLng, distanceKm, bearingDeg, bearingText, freqToBand } from './GridLocator';
 
@@ -51,13 +52,12 @@ export class DxClusterService {
   private statusCb: ClusterStatusCallback | null = null;
   private recvBuffer: string = '';
 
-  /** 预设服务器列表 */
+  /** 预设服务器列表（NC7J / K1TTT 已在中国大陆网络环境实测可达） */
   static readonly SERVERS: ClusterServer[] = [
-    { name: 'DX Summit (Finland)', host: 'dxsummit.fi', port: 8000 },
-    { name: 'OI6FE DX Cluster', host: 'dxc.oi6fe.eu', port: 8000 },
+    { name: 'NC7J (USA)', host: 'dxc.nc7j.com', port: 7300 },
     { name: 'K1TTT (USA)', host: 'k1ttt.net', port: 7373 },
-    { name: 'W3LPL (USA)', host: 'dxc.w3lpl.ampr.org', port: 7373 },
     { name: 'IZ1CCE (Italy)', host: 'iz1cce.hamradio.si', port: 8000 },
+    { name: 'OI6FE DX Cluster', host: 'dxc.oi6fe.eu', port: 8000 },
   ];
 
   static getInstance(): DxClusterService {
@@ -106,14 +106,15 @@ export class DxClusterService {
         this.notifyStatus(true, '已连接 ' + host + ':' + port.toString());
       });
 
-      await this.tcp.bind({ address: '0.0.0.0', port: 0, family: 1 });
+      // netSocket 不支持域名直连，先做 DNS 解析
+      const ip = await resolveHost(host);
       await this.tcp.connect({
-        address: { address: host, port: port, family: 1 },
+        address: { address: ip, port: port, family: 1 },
         timeout: 10000
       });
       return true;
     } catch (e) {
-      this.notifyStatus(false, '连接失败: ' + (e as Error).message);
+      this.notifyStatus(false, friendlyNetError(e as Error));
       return false;
     }
   }

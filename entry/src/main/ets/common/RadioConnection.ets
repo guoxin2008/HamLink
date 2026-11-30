@@ -8,6 +8,7 @@
  * 统一接口：connect() / send() / onData() / disconnect()
  */
 import { CatService, CatCommand } from './CatService';
+import { resolveHost } from './HttpUtil';
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import netSocket from '@ohos.net.socket';
@@ -283,9 +284,10 @@ export class RadioConnection {
     try {
       const tcp = netSocket.constructTCPSocketInstance();
 
-      await tcp.bind({ address: '0.0.0.0', port: 0, family: 1 });
+      // netSocket 不支持域名直连，先做 DNS 解析
+      const wifiIp = await resolveHost(cfg.wifiHost);
       await tcp.connect({
-        address: { address: cfg.wifiHost, port: cfg.wifiPort, family: 1 },
+        address: { address: wifiIp, port: cfg.wifiPort, family: 1 },
         timeout: 5000
       });
 

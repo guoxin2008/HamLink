@@ -19,3 +19,5 @@
 .DS_Store
 /.cache/
 .clangd
+
+/.ui-verify/

@@ -12,6 +12,7 @@
  *   → spotter=W3AA(skimmer), freq=14026.1kHz, dxCall=BA4SD, mode=CW, snr=12dB, wpm=25, msg=CQ
  */
 import netSocket from '@ohos.net.socket';
+import { resolveHost, friendlyNetError } from './HttpUtil';
 import { lookupDxcc } from './DxccDatabase';
 import { freqToBand } from './GridLocator';
 
@@ -102,14 +103,21 @@ export class RbnService {
         this.notifyStatus(true, '已连接 ' + host + ':' + port.toString());
       });
 
-      await this.tcp.bind({ address: '0.0.0.0', port: 0, family: 1 });
+      // netSocket 不支持域名直连，先做 DNS 解析
+      let ip: string;
+      try {
+        ip = await resolveHost(host);
+      } catch (dnsErr) {
+        this.notifyStatus(false, 'DNS 解析失败: ' + (dnsErr as Error).message);
+        return false;
+      }
       await this.tcp.connect({
-        address: { address: host, port: port, family: 1 },
+        address: { address: ip, port: port, family: 1 },
         timeout: 10000
       });
       return true;
     } catch (e) {
-      this.notifyStatus(false, '连接失败: ' + (e as Error).message);
+      this.notifyStatus(false, friendlyNetError(e as Error));
       return false;
     }
   }
