@@ -405,7 +405,7 @@ export struct RadioPage {
             // 频率控制
             Row({ space: 10 }) {
               TextInput({ text: this.freqMHz, placeholder: '频率 MHz' })
-                .type(InputType.Number)
+                .type(InputType.NUMBER_DECIMAL)
                 .onChange((v: string) => { this.freqMHz = v; })
                 .layoutWeight(1)
               Button('设置')
@@ -574,7 +574,7 @@ export struct RadioPage {
 
             Row({ space: 8 }) {
               TextInput({ text: this.editFreq, placeholder: '频率 MHz' })
-                .type(InputType.Number)
+                .type(InputType.NUMBER_DECIMAL)
                 .fontSize(13)
                 .backgroundColor($r('app.color.fill_bg'))
                 .fontColor($r('app.color.text_primary'))

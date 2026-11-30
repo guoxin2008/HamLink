@@ -296,7 +296,7 @@ export struct LogPage {
               .onChange((v: string) => { this.onCallInput(v); })
               .layoutWeight(1)
             TextInput({ text: this.freq, placeholder: '频率 MHz' })
-              .type(InputType.Number)
+              .type(InputType.NUMBER_DECIMAL)
               .onChange((v: string) => { this.freq = v; })
               .width('30%')
           }

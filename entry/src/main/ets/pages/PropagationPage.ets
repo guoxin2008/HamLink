@@ -4,6 +4,7 @@
  * 增强：按频段传播预测表（基于 SFI/K 指数计算）、太阳 X 射线、地磁状况
  */
 import { httpGet, extractTag } from '../common/HttpUtil';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 
 interface BandCondition {
   band: string;
@@ -11,6 +12,13 @@ interface BandCondition {
   night: string; // 夜间状况
   dayColor: ResourceColor;
   nightColor: ResourceColor;
+}
+
+/** StatCell 参数对象：@Builder 按引用传参才能响应 @State 更新 */
+interface StatData {
+  label: string;
+  value: string;
+  sub: string;
 }
 
 @Component
@@ -34,15 +42,18 @@ export struct PropagationPage {
     this.error = '';
     try {
       const xml = await httpGet('https://www.hamqsl.com/solarxml.php');
+      hilog.info(0x0000, 'Propagation', 'xml len=%{public}d, flux=%{public}s', xml.length,
+        extractTag(xml, 'solarflux'));
       this.sfi = parseInt(extractTag(xml, 'solarflux') || '0');
-      this.aIdx = parseInt(extractTag(xml, 'a_index') || '0');
-      this.kIdx = parseFloat(extractTag(xml, 'k_index') || '0');
+      this.aIdx = parseInt(extractTag(xml, 'aindex') || '0');
+      this.kIdx = parseFloat(extractTag(xml, 'kindex') || '0');
       this.sunspots = parseInt(extractTag(xml, 'sunspots') || '0');
       this.updated = extractTag(xml, 'updated');
       this.xray = extractTag(xml, 'xray');
       this.bandConditions = this.calcBandConditions(this.sfi, this.kIdx);
     } catch (e) {
       this.error = (e as Error).message;
+      hilog.error(0x0000, 'Propagation', 'refresh failed: %{public}s', (e as Error).message);
     }
     this.loading = false;
   }
@@ -110,13 +121,13 @@ export struct PropagationPage {
   }
 
   @Builder
-  StatCell(label: string, value: string, sub: string) {
+  StatCell(data: StatData) {
     Column() {
-      Text(value)
+      Text(data.value)
         .fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.accent'))
-      Text(label).fontSize(11).fontColor($r('app.color.text_secondary')).margin({ top: 2 })
-      if (sub !== '') {
-        Text(sub).fontSize(10).fontColor($r('app.color.success')).margin({ top: 1 })
+      Text(data.label).fontSize(11).fontColor($r('app.color.text_secondary')).margin({ top: 2 })
+      if (data.sub !== '') {
+        Text(data.sub).fontSize(10).fontColor($r('app.color.success')).margin({ top: 1 })
       }
     }
     .layoutWeight(1)
@@ -144,20 +155,40 @@ export struct PropagationPage {
 
         // ===== 太阳活动指标 =====
         Row({ space: 8 }) {
-          this.StatCell('太阳通量 SFI', this.sfi > 0 ? this.sfi.toString() : '-', this.sfiRating())
-          this.StatCell('K 指数', this.kIdx > 0 ? this.kIdx.toString() : '-', this.kIdx < 3 ? '稳定' : '扰动')
+          this.StatCell({
+            label: '太阳通量 SFI',
+            value: this.sfi > 0 ? this.sfi.toString() : '-',
+            sub: this.sfiRating()
+          })
+          this.StatCell({
+            label: 'K 指数',
+            value: this.kIdx > 0 ? this.kIdx.toString() : '-',
+            sub: this.kIdx < 3 ? '稳定' : '扰动'
+          })
         }
         .width('100%')
 
         Row({ space: 8 }) {
-          this.StatCell('A 指数', this.aIdx > 0 ? this.aIdx.toString() : '-', '')
-          this.StatCell('黑子数', this.sunspots > 0 ? this.sunspots.toString() : '-', '')
+          this.StatCell({
+            label: 'A 指数',
+            value: this.aIdx > 0 ? this.aIdx.toString() : '-',
+            sub: ''
+          })
+          this.StatCell({
+            label: '黑子数',
+            value: this.sunspots > 0 ? this.sunspots.toString() : '-',
+            sub: ''
+          })
         }
         .width('100%')
 
         if (this.xray !== '') {
           Row({ space: 8 }) {
-            this.StatCell('X 射线', this.xray, this.xrayClass())
+            this.StatCell({
+              label: 'X 射线',
+              value: this.xray,
+              sub: this.xrayClass()
+            })
           }
           .width('100%')
         }

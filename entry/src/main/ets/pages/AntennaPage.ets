@@ -20,6 +20,12 @@ class BandPreset {
 /** 光速换算：C(MHz·m) = 299.792458 */
 const C = 299.792458;
 
+/** dimRow 参数对象：@Builder 按引用传参才能响应频率变化 */
+interface DimData {
+  label: string;
+  m: number;
+}
+
 @Component
 export struct AntennaPage {
   @State freqText: string = '14.05';
@@ -117,17 +123,17 @@ export struct AntennaPage {
   }
 
   @Builder
-  dimRow(label: string, m: number) {
+  dimRow(data: DimData) {
     Row() {
-      Text(label)
+      Text(data.label)
         .fontSize(13)
         .fontColor($r('app.color.text_secondary'))
         .layoutWeight(1)
-      Text(this.fmtM(m))
+      Text(this.fmtM(data.m))
         .fontSize(14)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.accent'))
-      Text(this.fmtEn(m))
+      Text(this.fmtEn(data.m))
         .fontSize(11)
         .fontColor($r('app.color.text_tertiary'))
         .margin({ left: 8 })
@@ -171,7 +177,7 @@ export struct AntennaPage {
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
             TextInput({ text: this.freqText, placeholder: 'MHz' })
-              .type(InputType.Number)
+              .type(InputType.NUMBER_DECIMAL)
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.accent'))
@@ -227,9 +233,9 @@ export struct AntennaPage {
           // ===== 波长参考 =====
           Column({ space: 2 }) {
             this.antennaCard('📏', '波长参考', 'λ = 299.79 / f')
-            this.dimRow('全波长 λ', this.fullWave())
-            this.dimRow('半波长 λ/2', this.fullWave() / 2)
-            this.dimRow('四分之一波长 λ/4', this.fullWave() / 4)
+        this.dimRow({ label: '全波长 λ', m: this.fullWave() })
+        this.dimRow({ label: '半波长 λ/2', m: this.fullWave() / 2 })
+        this.dimRow({ label: '四分之一波长 λ/4', m: this.fullWave() / 4 })
           }
           .width('100%')
           .padding(14)
@@ -239,8 +245,8 @@ export struct AntennaPage {
           // ===== 半波偶极 =====
           Column({ space: 2 }) {
             this.antennaCard('➖', '半波偶极天线 Dipole', 'L = 143 / f')
-            this.dimRow('总长', this.dipoleTotal())
-            this.dimRow('单臂振子（×2）', this.dipoleTotal() / 2)
+        this.dimRow({ label: '总长', m: this.dipoleTotal() })
+        this.dimRow({ label: '单臂振子（×2）', m: this.dipoleTotal() / 2 })
             Text('· 水平架设，中心馈电，离地高度 ≥ λ/4 效果最佳')
               .fontSize(11)
               .fontColor($r('app.color.text_tertiary'))
@@ -255,8 +261,8 @@ export struct AntennaPage {
           // ===== 倒 V =====
           Column({ space: 2 }) {
             this.antennaCard('🔻', '倒 V 天线 Inverted-V', 'L = 140 / f')
-            this.dimRow('总长', this.invertedVTotal())
-            this.dimRow('单臂振子（×2）', this.invertedVTotal() / 2)
+        this.dimRow({ label: '总长', m: this.invertedVTotal() })
+        this.dimRow({ label: '单臂振子（×2）', m: this.invertedVTotal() / 2 })
             Text('· 顶角 90°–120°，馈点挂最高处，仅需一棵树/一根杆')
               .fontSize(11)
               .fontColor($r('app.color.text_tertiary'))
@@ -271,8 +277,8 @@ export struct AntennaPage {
           // ===== 1/4 波垂直 GP =====
           Column({ space: 2 }) {
             this.antennaCard('📡', '1/4 波垂直天线 GP', 'L = 71.5 / f')
-            this.dimRow('垂直振子', this.quarterVertical())
-            this.dimRow('地网单根（×4 根）', this.radialLen())
+        this.dimRow({ label: '垂直振子', m: this.quarterVertical() })
+        this.dimRow({ label: '地网单根（×4 根）', m: this.radialLen() })
             Text('· 地网 45° 下倾可改善匹配与低仰角辐射')
               .fontSize(11)
               .fontColor($r('app.color.text_tertiary'))
@@ -287,7 +293,7 @@ export struct AntennaPage {
           // ===== 5/8 波垂直 =====
           Column({ space: 2 }) {
             this.antennaCard('📶', '5/8 波垂直天线', 'L = 178 / f')
-            this.dimRow('振子长度', this.fiveEighth())
+            this.dimRow({ label: '振子长度', m: this.fiveEighth() })
             Text('· 低仰角增益优于 1/4 波，底端需加匹配线圈')
               .fontSize(11)
               .fontColor($r('app.color.text_tertiary'))
@@ -302,10 +308,10 @@ export struct AntennaPage {
           // ===== 2 单元八木 =====
           Column({ space: 2 }) {
             this.antennaCard('🏹', '2 单元八木 Yagi', '0.15λ 横担')
-            this.dimRow('有源振子（折合振子）', this.dipoleTotal())
-            this.dimRow('反射器（+5%）', this.yagiReflector())
-            this.dimRow('引向器（-5%）', this.yagiDirector())
-            this.dimRow('横担长度', this.yagiBoom())
+        this.dimRow({ label: '有源振子（折合振子）', m: this.dipoleTotal() })
+        this.dimRow({ label: '反射器（+5%）', m: this.yagiReflector() })
+        this.dimRow({ label: '引向器（-5%）', m: this.yagiDirector() })
+        this.dimRow({ label: '横担长度', m: this.yagiBoom() })
             Text('· 增益约 4–5 dBd，方向性明显，适合定点通联')
               .fontSize(11)
               .fontColor($r('app.color.text_tertiary'))

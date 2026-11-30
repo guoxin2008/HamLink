@@ -150,7 +150,7 @@ export struct HomePage {
               .fontSize(26)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
-            Text('v0.9.2')
+            Text('v0.9.3')
               .fontSize(11)
               .fontColor($r('app.color.accent'))
               .backgroundColor($r('app.color.accent_soft'))

@@ -8,6 +8,13 @@ import { LocationService } from '../common/LocationService';
 import { gridToLatLng } from '../common/GridLocator';
 import { common } from '@kit.AbilityKit';
 
+/** solarCard 参数对象：@Builder 按引用传参才能响应太阳数据刷新 */
+interface SolarCardData {
+  label: string;
+  value: string;
+  color: ResourceColor;
+}
+
 @Component
 export struct ClockPage {
   @State now: Date = new Date();
@@ -179,15 +186,15 @@ export struct ClockPage {
             .margin({ bottom: 12 })
 
           Row() {
-            this.solarCard('SFI', this.solar.sfi.toString(), $r('app.color.accent_light'))
-            this.solarCard('K', this.solar.kIndex.toString(), this.propColor)
-            this.solarCard('A', this.solar.aIndex.toString(), $r('app.color.warning'))
+            this.solarCard({ label: 'SFI', value: this.solar.sfi.toString(), color: $r('app.color.accent_light') })
+            this.solarCard({ label: 'K', value: this.solar.kIndex.toString(), color: this.propColor })
+            this.solarCard({ label: 'A', value: this.solar.aIndex.toString(), color: $r('app.color.warning') })
           }
           .width('100%')
           .justifyContent(FlexAlign.SpaceEvenly)
 
           Row() {
-            this.solarCard('X-Ray', this.solar.xRayClass, this.xRayColor())
+            this.solarCard({ label: 'X-Ray', value: this.solar.xRayClass, color: this.xRayColor() })
           }
           .width('100%')
           .justifyContent(FlexAlign.Center)
@@ -305,15 +312,15 @@ export struct ClockPage {
   }
 
   @Builder
-  solarCard(label: string, value: string, color: ResourceColor) {
+  solarCard(data: SolarCardData) {
     Column() {
-      Text(label)
+      Text(data.label)
         .fontSize(11)
         .fontColor($r('app.color.text_secondary'))
-      Text(value)
+      Text(data.value)
         .fontSize(24)
         .fontWeight(FontWeight.Bold)
-        .fontColor(color)
+        .fontColor(data.color)
         .fontFamily('monospace')
         .margin({ top: 2 })
     }

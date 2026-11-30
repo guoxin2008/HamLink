@@ -45,7 +45,7 @@ export struct BandPlanPage {
         // 频率查询
         Row() {
           TextInput({ text: this.queryFreq, placeholder: '输入频率 MHz 如 14.074' })
-            .type(InputType.Number)
+            .type(InputType.NUMBER_DECIMAL)
             .layoutWeight(1)
             .fontSize(14)
             .backgroundColor($r('app.color.fill_bg'))

@@ -27,6 +27,14 @@ class ReviewItem {
   }
 }
 
+/** modeCard 参数对象：@Builder 按引用传参才能响应状态变化 */
+interface ModeCardData {
+  mode: string;
+  icon: string;
+  title: string;
+  desc: string;
+}
+
 @Component
 export struct ExamPage {
   @State view: string = 'home';
@@ -550,9 +558,9 @@ export struct ExamPage {
 
         // 模式入口
         Column({ space: 10 }) {
-          this.modeCard(MODE_PRACTICE, '🎲', '随机练习', '随机抽取 30 题，每题即时判分')
-          this.modeCard(MODE_EXAM, '📝', '模拟考试', '按真实规则组卷，交卷后统一判分')
-          this.modeCard(MODE_WRONG, '🔁', '错题重练', '重做本类错题（当前 ' + this.wrongCountOf(this.cls).toString() + ' 题）')
+          this.modeCard({ mode: MODE_PRACTICE, icon: '🎲', title: '随机练习', desc: '随机抽取 30 题，每题即时判分' })
+          this.modeCard({ mode: MODE_EXAM, icon: '📝', title: '模拟考试', desc: '按真实规则组卷，交卷后统一判分' })
+          this.modeCard({ mode: MODE_WRONG, icon: '🔁', title: '错题重练', desc: '重做本类错题（当前 ' + this.wrongCountOf(this.cls).toString() + ' 题）' })
           if (this.wrongCountOf(this.cls) > 0) {
             Text('🗑️ 清空本类错题本')
               .fontSize(12)
@@ -638,17 +646,17 @@ export struct ExamPage {
   }
 
   @Builder
-  modeCard(mode: string, icon: string, title: string, desc: string) {
+  modeCard(data: ModeCardData) {
     Row() {
-      Text(icon)
+      Text(data.icon)
         .fontSize(22)
         .margin({ right: 12 })
       Column({ space: 2 }) {
-        Text(title)
+        Text(data.title)
           .fontSize(15)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
-        Text(desc)
+        Text(data.desc)
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
       }
@@ -664,7 +672,7 @@ export struct ExamPage {
     .backgroundColor($r('app.color.card_bg'))
     .border({ width: 1, color: $r('app.color.border') })
     .onClick(() => {
-      this.startSession(this.cls, mode);
+      this.startSession(this.cls, data.mode);
     })
   }
 
