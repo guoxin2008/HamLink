@@ -20,11 +20,9 @@
         "material": {
           "certpath": "C:\\Users\\BH3HMP\\.hamlink-signing\\hamlink.cer",
           "keyAlias": "hamlink-release",
-          "keyPassword": "Hm#2026Lk8Rel",
           "profile": "C:\\Users\\BH3HMP\\.hamlink-signing\\hamlinkRelease.p7b",
           "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\BH3HMP\\.hamlink-signing\\hamlink-release.p12",
-          "storePassword": "Hm#2026Lk8Rel"
+          "storeFile": "C:\\Users\\BH3HMP\\.hamlink-signing\\hamlink-release.p12"
         }
       }
     ],
