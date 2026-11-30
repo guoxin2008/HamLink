@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>业余无线电工具箱（HamLink）隐私政策</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 16px; color: #222; line-height: 1.75; }
+  h1 { font-size: 1.5em; border-bottom: 2px solid #0a7cff; padding-bottom: 10px; }
+  h2 { font-size: 1.15em; margin-top: 1.8em; color: #0a5cc4; }
+  .meta { color: #888; font-size: 0.9em; }
+  .card { background: #f5f8ff; border-radius: 8px; padding: 4px 16px; margin: 12px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { border: 1px solid #ddd; padding: 8px 10px; text-align: left; }
+  th { background: #f0f4fa; }
+  footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #eee; color: #999; font-size: 0.85em; }
+</style>
+</head>
+<body>
+
+<h1>业余无线电工具箱（HamLink）隐私政策</h1>
+<p class="meta">生效日期：2026 年 11 月 30 日 &nbsp;|&nbsp; 应用包名：com.bh3hmp.hamlink</p>
+
+<p>业余无线电工具箱（以下简称"本应用"）是一款面向业余无线电操作员（HAM）的工具类应用。我们高度重视您的个人隐私。本政策说明本应用收集哪些信息、如何使用与保护这些信息。</p>
+<div class="card"><b>核心原则：</b>本应用的所有通联数据默认仅存储在您的设备本地；除您主动配置的第三方业余无线电服务同步外，不上传任何数据；不收集与本应用功能无关的任何信息（如通讯录、短信、相册、浏览记录等）。</div>
+
+<h2>一、我们收集的信息与用途</h2>
+<table>
+  <tr><th>信息类型</th><th>收集场景</th><th>用途</th></tr>
+  <tr><td>位置信息（含大致位置）</td><td>您使用网格定位、通联距离计算、APRS 信标等功能时</td><td>计算 Maidenhead 网格坐标、通联距离与方位角、发布 APRS 位置信标。仅在功能使用期间获取，<b>不进行后台持续定位</b></td></tr>
+  <tr><td>麦克风音频</td><td>您开启 FT8 / CW 解码功能时</td><td>采集音频用于业余无线电信号解码。<b>不进行环境监听，不保存原始录音</b>，解码后即丢弃音频数据</td></tr>
+  <tr><td>通联记录（QSO）</td><td>您录入或导入 ADIF 日志时</td><td>本地统计与管理您的通联记录。仅存储于设备本地数据库，除非您主动配置同步</td></tr>
+  <tr><td>第三方服务凭据</td><td>您配置 QRZ / LoTW / ClubLog / eQSL / HamQTH 等账号时</td><td>用于您主动发起的日志同步与呼号查询。凭据使用<b>系统关键资产存储（AssetStore）加密保管</b>，不以明文保存</td></tr>
+  <tr><td>设备信息</td><td>应用运行期间</td><td>生成崩溃与性能诊断日志（仅本地），用于问题定位</td></tr>
+</table>
+
+<h2>二、第三方服务</h2>
+<p>本应用的以下功能会与第三方业余无线电服务通信，传输内容仅限于相关功能所必需的数据：</p>
+<table>
+  <tr><th>服务</th><th>传输内容</th><th>功能</th></tr>
+  <tr><td>hamqsl.com / NOAA SWPC</td><td>只读获取，不上传</td><td>太阳活动指数、传播预测</td></tr>
+  <tr><td>DX 集群（telnet）</td><td>呼号（登录时）、只读接收</td><td>实时 DX Spot</td></tr>
+  <tr><td>Reverse Beacon Network</td><td>呼号（登录时）、只读接收</td><td>信号被抄收监测</td></tr>
+  <tr><td>APRS-IS</td><td>呼号、位置坐标、信标内容</td><td>APRS 位置信标与消息（您主动开启时）</td></tr>
+  <tr><td>QRZ / LoTW / ClubLog / eQSL / HamQTH</td><td>账号凭据、通联日志</td><td>您主动配置的日志同步与查询</td></tr>
+</table>
+
+<h2>三、数据存储与安全</h2>
+<ul>
+  <li>通联记录与配置存储于设备本地（SQLite / 偏好设置）；</li>
+  <li>密码与 API Key 等敏感凭据通过系统关键资产存储（AssetStore Kit）加密保管，读取时自动迁移并清除历史明文；</li>
+  <li>本地数据不加密的部分，依赖操作系统的应用沙箱隔离保护；</li>
+  <li>网络传输均采用 TLS / HTTPS 加密。</li>
+</ul>
+
+<h2>四、数据保留与删除</h2>
+<ul>
+  <li>您可以随时在应用内删除通联日志、清除账号配置；</li>
+  <li><b>卸载本应用即删除全部本地数据</b>（包括通联记录与凭据）；</li>
+  <li>您上传至第三方服务（如 LoTW、ClubLog）的数据，请通过对应服务的官方渠道管理。</li>
+</ul>
+
+<h2>五、权限使用说明</h2>
+<ul>
+  <li><b>位置</b>：确定本台网格定位，计算通联距离和方位角；</li>
+  <li><b>麦克风</b>：采集音频以接收和解码 FT8/CW 信号；</li>
+  <li><b>蓝牙</b>：通过蓝牙串口连接电台进行 CAT 控制；</li>
+  <li><b>网络</b>：连接业余无线电网络服务；</li>
+  <li><b>通知（代理提醒）</b>：卫星过境与竞赛开赛本地提醒。</li>
+</ul>
+
+<h2>六、未成年人保护</h2>
+<p>本应用面向持有业余无线电操作执照的用户，不针对未成年人，也不会故意收集未成年人的个人信息。</p>
+
+<h2>七、政策更新</h2>
+<p>我们可能适时修订本政策。重大变更将通过应用内公告或本页面更新通知您。更新后的政策自发布之日起生效。</p>
+
+<h2>八、联系我们</h2>
+<p>如对本政策有任何疑问，请通过以下方式联系开发者：</p>
+<ul>
+  <li>GitHub：<a href="https://github.com/guoxin2008/HamLink">github.com/guoxin2008/HamLink</a></li>
+  <li> Issues：<a href="https://github.com/guoxin2008/HamLink/issues">github.com/guoxin2008/HamLink/issues</a></li>
+</ul>
+
+<footer>
+  <p>业余无线电工具箱（HamLink）· 开源项目 · 本应用的发信、信标等功能需要持有业余无线电操作执照，并遵守当地无线电管理法规。</p>
+</footer>
+
+</body>
+</html>
