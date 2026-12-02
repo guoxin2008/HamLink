@@ -1,4 +1,4 @@
-{
+﻿{
   "color": [
     { "name": "page_bg", "value": "#0d1117" },
     { "name": "card_bg", "value": "#161b22" },
@@ -23,7 +23,7 @@
     { "name": "warning_soft", "value": "#221a0e" },
     { "name": "danger", "value": "#f85149" },
     { "name": "danger_soft", "value": "#3d1014" },
-    { "name": "map_ocean", "value": "#0c1622" },
+    { "name": "map_ocean", "value": "#0c1622" },{ "name": "map_coast", "value": "#3d5a75" },
     { "name": "map_land", "value": "#24374d" },
     { "name": "map_grid", "value": "#35516c" },
     { "name": "map_label", "value": "#7c92ac" },

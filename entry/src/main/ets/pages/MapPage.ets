@@ -25,7 +25,10 @@ export struct MapPage {
   @State showDx: boolean = true;
   @State showSat: boolean = true;
   @State showGrids: boolean = true;
+  @State showGreatCircle: boolean = true;
+  @State showTerminator: boolean = true;
   @State selectedSat: number = 0;
+  @State resetKey: number = 0;
 
   aboutToAppear(): void {
     this.init();
@@ -51,6 +54,10 @@ export struct MapPage {
     Column({ space: 10 }) {
       Row() {
         Blank()
+        Button('复位视图')
+          .height(32)
+          .margin({ right: 8 })
+          .onClick(() => { this.resetKey++; })
         Button('刷新')
           .height(32)
           .onClick(() => { this.init(); })
@@ -58,7 +65,7 @@ export struct MapPage {
       .width('100%')
 
       // 图层切换
-      Row({ space: 12 }) {
+      Row({ space: 10 }) {
         Row({ space: 4 }) {
           Toggle({ type: ToggleType.Checkbox, isOn: this.showQso })
             .selectedColor($r('app.color.accent'))
@@ -82,6 +89,18 @@ export struct MapPage {
             .selectedColor($r('app.color.success'))
             .onChange((on: boolean) => { this.showGrids = on; })
           Text('网格').fontSize(11).fontColor($r('app.color.text_secondary'))
+        }
+        Row({ space: 4 }) {
+          Toggle({ type: ToggleType.Checkbox, isOn: this.showGreatCircle })
+            .selectedColor($r('app.color.accent'))
+            .onChange((on: boolean) => { this.showGreatCircle = on; })
+          Text('大圆').fontSize(11).fontColor($r('app.color.text_secondary'))
+        }
+        Row({ space: 4 }) {
+          Toggle({ type: ToggleType.Checkbox, isOn: this.showTerminator })
+            .selectedColor('#f5c542')
+            .onChange((on: boolean) => { this.showTerminator = on; })
+          Text('昼夜').fontSize(11).fontColor($r('app.color.text_secondary'))
         }
       }
       .width('100%')
@@ -120,6 +139,11 @@ export struct MapPage {
           showGridLabels: true,
           showWorkedGrids: this.showGrids,
           showLegend: true,
+          showGreatCircle: this.showGreatCircle,
+          showTerminator: this.showTerminator,
+          selLat: this.selectedPoint === null ? 999 : this.selectedPoint.lat,
+          selLon: this.selectedPoint === null ? 999 : this.selectedPoint.lon,
+          resetKey: this.resetKey,
           selectedSat: this.selectedSat,
           homeLat: this.homeLat,
           homeLon: this.homeLon,
@@ -133,6 +157,12 @@ export struct MapPage {
           .alignSelf(ItemAlign.Center)
           .borderRadius(12)
           .clip(true)
+
+        Text('拖动平移 · 双指缩放 · 双击放大 · 点击查看详情')
+          .fontSize(10)
+          .fontColor($r('app.color.text_tertiary'))
+          .width('100%')
+          .textAlign(TextAlign.Center)
 
         // 频段图例
         Flex({ wrap: FlexWrap.Wrap }) {
