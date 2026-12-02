@@ -21,3 +21,21 @@
 .clangd
 
 /.ui-verify/
+
+# 签名密钥材料——严禁入库
+*.p12
+*.p7b
+*.cer
+*.csr
+*.jks
+*.keystore
+*.pem
+密钥.txt
+**/密钥/
+
+# 含签名配置/提交材料的本地文件
+docs/agc-submission.md
+
+# 本地实验/临时文件
+/Ham_Next/
+/_1_old.ets

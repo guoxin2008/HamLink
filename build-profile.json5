@@ -1,42 +1,20 @@
 {
   app: {
-    signingConfigs: [
-      {
-        "name": "default",
-        "type": "HarmonyOS",
-        "material": {
-          "certpath": "C:\\Users\\BH3HMP\\.ohos\\config\\default_HamLink_OAtd-VrsuQ__c-n3Lu4_MxfAq7_dUbrG23P6v7F_gDE=.cer",
-          "keyAlias": "debugKey",
-          "keyPassword": "0000001B3B0907EE878CA47A6DD39D122B9781B7FE308EC394CAB893D51282E90DEF9D5A701470AC03BDFA",
-          "profile": "C:\\Users\\BH3HMP\\.ohos\\config\\default_HamLink_OAtd-VrsuQ__c-n3Lu4_MxfAq7_dUbrG23P6v7F_gDE=.p7b",
-          "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\BH3HMP\\.ohos\\config\\default_HamLink_OAtd-VrsuQ__c-n3Lu4_MxfAq7_dUbrG23P6v7F_gDE=.p12",
-          "storePassword": "0000001B501B4B92163DD780665E4ED082EC8C02FDDD27280ADE426B6EDE76E8346E2AAB7DA7E34AF90380"
-        }
-      },
-      {
-        "name": "release",
-        "type": "HarmonyOS",
-        "material": {
-          "certpath": "C:\\Users\\BH3HMP\\.hamlink-signing\\hamlink.cer",
-          "keyAlias": "hamlink-release",
-          "profile": "C:\\Users\\BH3HMP\\.hamlink-signing\\hamlinkRelease.p7b",
-          "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\BH3HMP\\.hamlink-signing\\hamlink-release.p12"
-        }
-      }
-    ],
+    // 签名配置不入库（本仓库为公开仓库）。
+    // 本地构建请在 DevEco Studio: File > Project Structure > Signing Configs
+    // 勾选 Automatically generate signature 完成自动签名，或手动指向本地签名材料。
+    // 严禁将 *.p12 / *.p7b / *.cer / 密码等提交到仓库。
+    signingConfigs: [],
     products: [
       {
         name: 'default',
-        signingConfig: 'default',
         targetSdkVersion: '26.0.0',
         compatibleSdkVersion: '5.0.0(12)',
         runtimeOS: 'HarmonyOS',
         buildOption: {
           strictMode: {
             caseSensitiveCheck: true,
-            useNormalizedOHMUrl: true,
+            useNormalizedOHOMUrl: true,
           },
           nativeCompiler: 'BiSheng',
         },
