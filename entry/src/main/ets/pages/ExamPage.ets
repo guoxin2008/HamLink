@@ -35,6 +35,11 @@ interface ModeCardData {
   desc: string;
 }
 
+/** quizBody 参数对象：@Builder 按引用传参才能响应状态变化 */
+interface QuizBodyData {
+  q: ExamQuestion;
+}
+
 @Component
 export struct ExamPage {
   @State view: string = 'home';
@@ -677,16 +682,16 @@ export struct ExamPage {
   }
 
   @Builder
-  quizBody(q: ExamQuestion) {
+  quizBody(data: QuizBodyData) {
     Column() {
       Row({ space: 6 }) {
-        Text(q.category)
+        Text(data.q.category)
           .fontSize(10)
           .fontColor($r('app.color.accent'))
           .backgroundColor($r('app.color.accent_soft'))
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
           .borderRadius(4)
-        if (q.isMulti) {
+        if (data.q.isMulti) {
           Text('多选')
             .fontSize(10)
             .fontColor($r('app.color.warning'))
@@ -694,26 +699,26 @@ export struct ExamPage {
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
             .borderRadius(4)
         }
-        Text(q.id)
+        Text(data.q.id)
           .fontSize(10)
           .fontColor($r('app.color.text_tertiary'))
       }
       .width('100%')
       .margin({ bottom: 8 })
 
-      Text(q.question)
+      Text(data.q.question)
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary'))
         .width('100%')
         .margin({ bottom: 14 })
 
-      ForEach(q.options, (opt: string, i: number) => {
-        this.optionRow(q, i)
+      ForEach(data.q.options, (opt: string, i: number) => {
+        this.optionRow(data.q, i)
       }, (opt: string, i: number) => this.idx.toString() + '_' + i.toString() + '_' + opt)
 
       // 多选题提交按钮（练习/错题模式）
-      if (this.mode !== MODE_EXAM && q.isMulti && !this.revealed) {
+      if (this.mode !== MODE_EXAM && data.q.isMulti && !this.revealed) {
         Button('确认答案')
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
@@ -730,12 +735,12 @@ export struct ExamPage {
       // 练习模式判分结果
       if (this.mode !== MODE_EXAM && this.revealed) {
         Row({ space: 6 }) {
-          Text(this.isCorrectAnswer(this.selected, q) ? '✓ 回答正确' : '✗ 回答错误')
+          Text(this.isCorrectAnswer(this.selected, data.q) ? '✓ 回答正确' : '✗ 回答错误')
             .fontSize(13)
             .fontWeight(FontWeight.Bold)
-            .fontColor(this.isCorrectAnswer(this.selected, q) ? $r('app.color.success') : $r('app.color.danger'))
-          if (q.isMulti) {
-            Text('正确答案：' + this.lettersOf(q.answerIdx))
+            .fontColor(this.isCorrectAnswer(this.selected, data.q) ? $r('app.color.success') : $r('app.color.danger'))
+          if (data.q.isMulti) {
+            Text('正确答案：' + this.lettersOf(data.q.answerIdx))
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
           }
@@ -800,7 +805,7 @@ export struct ExamPage {
       Scroll() {
         Column() {
           if (this.session.length > 0) {
-            this.quizBody(this.safeQuestion())
+            this.quizBody({ q: this.safeQuestion() })
           }
         }
         .padding({ left: 16, right: 16, bottom: 12 })
