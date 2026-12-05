@@ -3,7 +3,7 @@
  * Hero（含 UTC）→ 通联地图卡（wavelog 风格，WorldMapCanvas）→ 分组功能磁贴
  * 通过 Navigation 路由表（router_map.json）按名称推入各功能页
  */
-import { common } from '@kit.AbilityKit';
+import { common, bundleManager } from '@kit.AbilityKit';
 import { UtcClock } from '../common/UtcClock';
 import { QsoFull } from '../common/QsoAnalyzer';
 import { LocationService } from '../common/LocationService';
@@ -37,6 +37,8 @@ export struct HomePage {
   @State homeGrid: string = '';
   @State gridCount: number = 0;
   @State groups: FeatureGroup[] = [];
+  /** 应用版本号（bundleManager 动态读取，避免硬编码漏更） */
+  @State appVersion: string = '';
   /** 跟随 AppStorage('app_lang')，语言切换时重建分组标签 */
   @StorageProp('app_lang') @Watch('onLangChanged') appLang: string = 'zh';
   private timerId: number = -1;
@@ -107,6 +109,8 @@ export struct HomePage {
 
   aboutToAppear(): void {
     this.buildGroups();
+    this.appVersion = 'v' + bundleManager.getBundleInfoForSelfSync(
+      bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName;
     this.updateClock();
     this.timerId = setInterval(() => {
       this.updateClock();
@@ -164,7 +168,7 @@ export struct HomePage {
               .fontWeight(FontWeight.Bold)
               .maxLines(1)
               .fontColor($r('app.color.text_primary'))
-            Text('v1.0.0')
+            Text(this.appVersion)
               .fontSize(11)
               .fontColor($r('app.color.accent'))
               .backgroundColor($r('app.color.accent_soft'))
