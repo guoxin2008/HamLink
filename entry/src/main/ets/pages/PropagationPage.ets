@@ -5,6 +5,7 @@
  */
 import { httpGet, extractTag } from '../common/HttpUtil';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { I18n } from '../common/I18n';
 
 interface BandCondition {
   band: string;
@@ -277,5 +278,5 @@ export function PropagationBuilder() {
   NavDestination() {
     PropagationPage()
   }
-  .title('传播预测')
+  .title(I18n.t('title.propagation'))
 }

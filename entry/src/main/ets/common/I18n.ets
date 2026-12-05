@@ -2,9 +2,13 @@
  * I18n — 多语言国际化管理器
  * 支持中英文切换，语言偏好持久化存储
  * 所有页面通过 I18n.t('key') 获取当前语言的文本
+ * v1.0.2：
+ *   - init() 时恢复保存的语言并同步到系统级应用语言（i18n.System.setAppPreferredLanguage）
+ *   - 切换时写入 AppStorage('app_lang')，页面用 @StorageProp + @Watch 即时刷新
  */
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
+import { i18n } from '@kit.LocalizationKit';
 
 export type Lang = 'zh' | 'en';
 
@@ -45,6 +49,92 @@ const STRINGS: Record<string, I18nEntry> = {
   'common.loading': { zh: '加载中…', en: 'Loading...' },
   'common.empty': { zh: '暂无数据', en: 'No data' },
   'common.confirm': { zh: '确认', en: 'OK' },
+
+  // 页面标题（NavDestination）
+  'title.morse': { zh: '电码练习', en: 'Morse Practice' },
+  'title.cwdecoder': { zh: 'CW 解码器', en: 'CW Decoder' },
+  'title.ft8trcv': { zh: 'FT8 收发一体', en: 'FT8 Transceive' },
+  'title.radio': { zh: '电台控制', en: 'Radio Control' },
+  'title.exam': { zh: '考试练习', en: 'Exam Practice' },
+  'title.dxcluster': { zh: 'DX Cluster', en: 'DX Cluster' },
+  'title.callsign': { zh: '呼号查询', en: 'Callsign Lookup' },
+  'title.rbn': { zh: 'RBN 监测', en: 'RBN Monitor' },
+  'title.propagation': { zh: '传播预测', en: 'Propagation' },
+  'title.satellite': { zh: '卫星过境', en: 'Satellite Passes' },
+  'title.log': { zh: '通联日志', en: 'QSO Log' },
+  'title.contest': { zh: '竞赛模式', en: 'Contest Mode' },
+  'title.contestcal': { zh: '竞赛日历', en: 'Contest Calendar' },
+  'title.qsl': { zh: 'QSL 卡片', en: 'QSL Cards' },
+  'title.stats': { zh: '统计分析', en: 'Statistics' },
+  'title.map': { zh: '通联地图', en: 'QSO Map' },
+  'title.location': { zh: '定位工具', en: 'Location' },
+  'title.sync': { zh: '云同步', en: 'Cloud Sync' },
+  'title.antenna': { zh: '天线计算器', en: 'Antenna Calculator' },
+  'title.bandplan': { zh: '频段计划', en: 'Band Plan' },
+  'title.clock': { zh: '世界时钟', en: 'World Clock' },
+  'title.aprs': { zh: 'APRS', en: 'APRS' },
+  'title.sotapota': { zh: 'SOTA / POTA / IOTA', en: 'SOTA / POTA / IOTA' },
+  'title.settings': { zh: '设置', en: 'Settings' },
+
+  // 首页
+  'home.app_name': { zh: '业余无线电工具箱', en: 'Amateur Radio Toolbox' },
+  'home.map_card': { zh: '通联地图', en: 'QSO Map' },
+  'home.qso_unit': { zh: ' 条通联 · ', en: ' QSOs · ' },
+  'home.grid_unit': { zh: ' 个网格', en: ' grids' },
+  'home.expand_map': { zh: '展开大图 ›', en: 'Open full map ›' },
+  'home.group.tools': { zh: '通联工具', en: 'Operating' },
+  'home.group.obs': { zh: '观测数据', en: 'Spotting' },
+  'home.group.records': { zh: '记录管理', en: 'Logging' },
+  'home.group.aux': { zh: '辅助工具', en: 'Utilities' },
+  'home.group.settings': { zh: '设置', en: 'Settings' },
+  'feat.morse': { zh: '电码练习', en: 'Morse Practice' },
+  'feat.morse.desc': { zh: '摩尔斯收发训练', en: 'CW send & receive drills' },
+  'feat.cwdecoder': { zh: 'CW 解码', en: 'CW Decoder' },
+  'feat.cwdecoder.desc': { zh: '音频实时抄收', en: 'Live audio decode' },
+  'feat.ft8trcv': { zh: 'FT8 收发', en: 'FT8 RX+TX' },
+  'feat.ft8trcv.desc': { zh: '收发一体·自动应答', en: 'Transceive & auto-reply' },
+  'feat.radio': { zh: '电台控制', en: 'Radio Control' },
+  'feat.radio.desc': { zh: 'CAT 串口连接', en: 'CAT serial link' },
+  'feat.aprs': { zh: 'APRS', en: 'APRS' },
+  'feat.aprs.desc': { zh: '位置信标与消息', en: 'Beacon & messages' },
+  'feat.sotapota': { zh: 'SOTA/POTA', en: 'SOTA/POTA' },
+  'feat.sotapota.desc': { zh: '户外激活管理', en: 'Outdoor activations' },
+  'feat.dxcluster': { zh: 'DX 集群', en: 'DX Cluster' },
+  'feat.dxcluster.desc': { zh: '实时 Spot 信息', en: 'Live spots' },
+  'feat.rbn': { zh: 'RBN 监测', en: 'RBN' },
+  'feat.rbn.desc': { zh: '信号被抄收反馈', en: 'Who heard you' },
+  'feat.propagation': { zh: '传播预测', en: 'Propagation' },
+  'feat.propagation.desc': { zh: 'SFI / K 指数', en: 'SFI / K index' },
+  'feat.satellite': { zh: '卫星过境', en: 'Satellites' },
+  'feat.satellite.desc': { zh: '过境时间预报', en: 'Pass predictions' },
+  'feat.contestcal': { zh: '竞赛日历', en: 'Contest Calendar' },
+  'feat.contestcal.desc': { zh: '全年赛事安排', en: 'Year-round events' },
+  'feat.clock': { zh: '世界时钟', en: 'World Clock' },
+  'feat.clock.desc': { zh: 'UTC / 日出日落', en: 'UTC & sunrise' },
+  'feat.log': { zh: '通联日志', en: 'QSO Log' },
+  'feat.log.desc': { zh: 'QSO 录入管理', en: 'Log entry & manage' },
+  'feat.contest': { zh: '竞赛模式', en: 'Contest' },
+  'feat.contest.desc': { zh: '快速录入计分', en: 'Fast entry & score' },
+  'feat.qsl': { zh: 'QSL 卡片', en: 'QSL Cards' },
+  'feat.qsl.desc': { zh: '卡片生成导出', en: 'Design & export' },
+  'feat.stats': { zh: '统计分析', en: 'Statistics' },
+  'feat.stats.desc': { zh: '通联数据统计', en: 'QSO analytics' },
+  'feat.callsign': { zh: '呼号查询', en: 'Callsign' },
+  'feat.callsign.desc': { zh: '呼号数据库检索', en: 'Callsign database' },
+  'feat.exam': { zh: '考试练习', en: 'Exam Prep' },
+  'feat.exam.desc': { zh: 'HamCQ 验证题库', en: 'HamCQ question bank' },
+  'feat.antenna': { zh: '天线计算', en: 'Antenna Calc' },
+  'feat.antenna.desc': { zh: '振子尺寸计算', en: 'Element dimensions' },
+  'feat.map': { zh: '通联地图', en: 'QSO Map' },
+  'feat.map.desc': { zh: 'QSO 分布地图', en: 'QSO distribution' },
+  'feat.location': { zh: '定位工具', en: 'Location' },
+  'feat.location.desc': { zh: '网格坐标定位', en: 'Grid locator' },
+  'feat.sync': { zh: '云同步', en: 'Cloud Sync' },
+  'feat.sync.desc': { zh: 'eQSL / LOTW', en: 'eQSL / LoTW' },
+  'feat.bandplan': { zh: '频段计划', en: 'Band Plan' },
+  'feat.bandplan.desc': { zh: 'IARU 频段查询', en: 'IARU bands' },
+  'feat.settings': { zh: '设置', en: 'Settings' },
+  'feat.settings.desc': { zh: '本台信息 / 偏好', en: 'Station & prefs' },
 
   // 日志
   'log.title': { zh: '通联日志', en: 'QSO Log' },
@@ -143,7 +233,7 @@ const STRINGS: Record<string, I18nEntry> = {
   'sync.verify_cert': { zh: '验证证书', en: 'Verify Cert' },
   'sync.sign_upload': { zh: '签名上传到 LoTW', en: 'Sign & Upload to LoTW' },
 
-  // 设置
+  // 设置页
   'settings.title': { zh: '设置', en: 'Settings' },
   'settings.my_call': { zh: '本台呼号', en: 'My Callsign' },
   'settings.my_grid': { zh: '本台网格', en: 'My Grid' },
@@ -151,6 +241,31 @@ const STRINGS: Record<string, I18nEntry> = {
   'settings.backup': { zh: '数据备份', en: 'Backup' },
   'settings.about': { zh: '关于', en: 'About' },
   'settings.version': { zh: '版本', en: 'Version' },
+  'set.station': { zh: '本台信息', en: 'Station Info' },
+  'set.callsign_ph': { zh: '本台呼号（如 BG1ABC）', en: 'Callsign (e.g. BG1ABC)' },
+  'set.grid_ph': { zh: '本台网格（如 OM89wx）', en: 'Grid (e.g. OM89wx)' },
+  'set.locate_hint': { zh: '可在「定位」页用北斗自动获取网格', en: 'Auto-locate via BeiDou on the Location page' },
+  'set.saved': { zh: '设置已保存', en: 'Settings saved' },
+  'set.data': { zh: '数据管理', en: 'Data' },
+  'set.backup_row': { zh: '通联记录备份', en: 'QSO Backup' },
+  'set.export_adif': { zh: '导出 ADIF', en: 'Export ADIF' },
+  'set.backup_hint': { zh: '导出的 ADIF 文件可用于在其他日志软件中导入恢复，或上传到云端同步平台', en: 'Exported ADIF can be imported into other loggers or uploaded to cloud sync services' },
+  'set.lang_title': { zh: '语言 / Language', en: 'Language / 语言' },
+  'set.sync_status': { zh: '同步状态', en: 'Sync Status' },
+  'set.sync_hint1': { zh: '在「同步」页配置 LoTW / QRZ / ClubLog / Wavelog 凭据', en: 'Set up LoTW / QRZ / ClubLog / Wavelog credentials on the Sync page' },
+  'set.sync_hint2': { zh: '配置后可一键同步全部 QSO 到四个平台', en: 'Then sync all QSOs to the four platforms in one tap' },
+  'set.collapse': { zh: '收起', en: 'Collapse' },
+  'set.expand': { zh: '展开', en: 'Expand' },
+  'set.tagline': { zh: '鸿蒙原生业余无线电通联管理平台', en: 'HarmonyOS-native ham radio logbook platform' },
+  'set.features': { zh: '功能：电码训练 | FT8 编解码 | 呼号查询 | 传播预测 | 通联日志 | 统计分析 | 地图通联 | 北斗定位 | 四路云同步 | CAT 控制 | DX Cluster | 卫星预报 | ADIF 导入导出 | 多语言', en: 'Features: Morse | FT8 codec | Lookup | Propagation | Logbook | Stats | Map | BeiDou | 4-way sync | CAT | DX Cluster | Satellites | ADIF | Multi-language' },
+  'set.about_engine': { zh: 'FT8 编解码引擎：ft8_lib (MIT)', en: 'FT8 codec: ft8_lib (MIT)' },
+  'set.about_lotw': { zh: 'LoTW 签名：OpenSSL RSA SHA-1', en: 'LoTW signing: OpenSSL RSA SHA-1' },
+  'set.about_sources': { zh: '数据源：HamQTH / hamqsl / QRZ / ClubLog / Wavelog / ARRL LoTW', en: 'Data: HamQTH / hamqsl / QRZ / ClubLog / Wavelog / ARRL LoTW' },
+  'set.switched_zh': { zh: '已切换为中文', en: 'Switched to Chinese' },
+  'set.switched_en': { zh: '已切换为英文', en: 'Switched to English' },
+  'set.backup_done_prefix': { zh: '已备份 ', en: 'Backed up ' },
+  'set.backup_done_suffix': { zh: ' 条到 ', en: ' QSOs to ' },
+  'set.backup_fail': { zh: '备份失败: ', en: 'Backup failed: ' },
 
   // DX Cluster
   'dx.title': { zh: 'DX Cluster', en: 'DX Cluster' },
@@ -176,13 +291,31 @@ export class I18n {
   private static lang: Lang = 'zh';
   private static initialized: boolean = false;
 
-  /** 初始化语言（从 preferences 读取） */
+  /** 系统级应用语言标签 */
+  private static sysTag(lang: Lang): string {
+    return lang === 'zh' ? 'zh-Hans' : 'en-US';
+  }
+
+  /** 初始化语言（从 preferences 读取并应用） */
   static async init(ctx: common.UIAbilityContext): Promise<void> {
-    if (I18n.initialized) return;
+    if (I18n.initialized) {
+      return;
+    }
     const p = await preferences.getPreferences(ctx, 'hamlink_settings');
     const saved = p.getSync('app_lang', 'zh') as string;
     I18n.lang = saved === 'en' ? 'en' : 'zh';
     I18n.initialized = true;
+    I18n.apply();
+  }
+
+  /** 应用语言：同步系统级应用语言 + 写 AppStorage 供页面 @StorageProp 响应 */
+  private static apply(): void {
+    try {
+      i18n.System.setAppPreferredLanguage(I18n.sysTag(I18n.lang));
+    } catch (_e) {
+      // 部分环境不支持时忽略，仅影响系统级语言
+    }
+    AppStorage.setOrCreate('app_lang', I18n.lang);
   }
 
   /** 获取当前语言 */
@@ -193,9 +326,11 @@ export class I18n {
   /** 设置语言并持久化 */
   static async setLang(ctx: common.UIAbilityContext, lang: Lang): Promise<void> {
     I18n.lang = lang;
+    I18n.initialized = true;
     const p = await preferences.getPreferences(ctx, 'hamlink_settings');
     await p.put('app_lang', lang);
     await p.flush();
+    I18n.apply();
   }
 
   /** 翻译 key 到当前语言 */

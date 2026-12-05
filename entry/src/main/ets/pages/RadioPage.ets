@@ -8,6 +8,7 @@ import { CatService, RadioBrand, RadioMode, RadioConfig } from '../common/CatSer
 import { RadioConnection, ConnectionType, ConnectionConfig } from '../common/RadioConnection';
 import { RadioManager, RadioAllConfigs } from '../common/RadioManager';
 import { MemoryChannelService, MemoryChannel } from '../common/MemoryChannelService';
+import { I18n } from '../common/I18n';
 
 const MODES: string[] = ['LSB', 'USB', 'CW', 'FM', 'AM', 'RTTY', 'DIGI', 'PSK'];
 const PRESET_MODELS: string[] = Object.keys(CatService.PRESETS);
@@ -630,5 +631,5 @@ export function RadioBuilder() {
   NavDestination() {
     RadioPage()
   }
-  .title('电台控制')
+  .title(I18n.t('title.radio'))
 }

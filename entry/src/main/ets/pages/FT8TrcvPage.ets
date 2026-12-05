@@ -21,6 +21,7 @@ import { gridToLatLng } from '../common/GridLocator';
 import { LocationService } from '../common/LocationService';
 import { Ft8Player } from '../audio/Ft8Player';
 import { RadioManager } from '../common/RadioManager';
+import { I18n } from '../common/I18n';
 
 class RxMessage {
   time: string = '';
@@ -1162,5 +1163,5 @@ export function Ft8TrcvBuilder() {
   NavDestination() {
     FT8TrcvPage()
   }
-  .title('FT8 收发一体')
+  .title(I18n.t('title.ft8trcv'))
 }

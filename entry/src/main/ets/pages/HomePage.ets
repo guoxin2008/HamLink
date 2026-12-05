@@ -11,6 +11,7 @@ import { DbService } from '../common/DbService';
 import { latLngToGrid } from '../common/GridLocator';
 import { SpaceWeatherService } from '../common/SpaceWeatherService';
 import { WorldMapCanvas } from '../components/WorldMap';
+import { I18n } from '../common/I18n';
 
 interface FeatureItem {
   name: string;
@@ -35,65 +36,77 @@ export struct HomePage {
   @State homeLon: number = 0;
   @State homeGrid: string = '';
   @State gridCount: number = 0;
+  @State groups: FeatureGroup[] = [];
+  /** 跟随 AppStorage('app_lang')，语言切换时重建分组标签 */
+  @StorageProp('app_lang') @Watch('onLangChanged') appLang: string = 'zh';
   private timerId: number = -1;
-  private readonly groups: FeatureGroup[] = [
-    {
-      title: '通联工具',
-      icon: '📡',
-      items: [
-        { name: '电码练习', route: 'morse', icon: '📢', desc: '摩尔斯收发训练' },
-        { name: 'CW 解码', route: 'cwdecoder', icon: '🎧', desc: '音频实时抄收' },
-        { name: 'FT8 收发', route: 'ft8trcv', icon: '📡', desc: '收发一体·自动应答' },
-        { name: '电台控制', route: 'radio', icon: '📻', desc: 'CAT 串口连接' },
-        { name: 'APRS', route: 'aprs', icon: '🧭', desc: '位置信标与消息' },
-        { name: 'SOTA/POTA', route: 'sotapota', icon: '⛰️', desc: '户外激活管理' }
-      ]
-    },
-    {
-      title: '观测数据',
-      icon: '🌍',
-      items: [
-        { name: 'DX 集群', route: 'dxcluster', icon: '🌐', desc: '实时 Spot 信息' },
-        { name: 'RBN 监测', route: 'rbn', icon: '🛰️', desc: '信号被抄收反馈' },
-        { name: '传播预测', route: 'propagation', icon: '☀️', desc: 'SFI / K 指数' },
-        { name: '卫星过境', route: 'satellite', icon: '🛰️', desc: '过境时间预报' },
-        { name: '竞赛日历', route: 'contestcal', icon: '📅', desc: '全年赛事安排' },
-        { name: '世界时钟', route: 'clock', icon: '🕐', desc: 'UTC / 日出日落' }
-      ]
-    },
-    {
-      title: '记录管理',
-      icon: '📒',
-      items: [
-        { name: '通联日志', route: 'log', icon: '📖', desc: 'QSO 录入管理' },
-        { name: '竞赛模式', route: 'contest', icon: '🏆', desc: '快速录入计分' },
-        { name: 'QSL 卡片', route: 'qsl', icon: '🖼️', desc: '卡片生成导出' },
-        { name: '统计分析', route: 'stats', icon: '📊', desc: '通联数据统计' }
-      ]
-    },
-    {
-      title: '辅助工具',
-      icon: '🧰',
-      items: [
-        { name: '呼号查询', route: 'callsign', icon: '🪪', desc: '呼号数据库检索' },
-        { name: '考试练习', route: 'exam', icon: '🎓', desc: 'HamCQ 验证题库' },
-        { name: '天线计算', route: 'antenna', icon: '📐', desc: '振子尺寸计算' },
-        { name: '通联地图', route: 'map', icon: '🗺️', desc: 'QSO 分布地图' },
-        { name: '定位工具', route: 'location', icon: '📍', desc: '网格坐标定位' },
-        { name: '云同步', route: 'sync', icon: '☁️', desc: 'eQSL / LOTW' },
-        { name: '频段计划', route: 'bandplan', icon: '🎚️', desc: 'IARU 频段查询' }
-      ]
-    },
-    {
-      title: '设置',
-      icon: '⚙️',
-      items: [
-        { name: '设置', route: 'settings', icon: '⚙️', desc: '本台信息 / 偏好' }
-      ]
-    }
-  ];
+
+  /** 按当前语言构建功能分组 */
+  private buildGroups(): void {
+    this.groups = [
+      {
+        title: I18n.t('home.group.tools'),
+        icon: '📡',
+        items: [
+          { name: I18n.t('feat.morse'), route: 'morse', icon: '📢', desc: I18n.t('feat.morse.desc') },
+          { name: I18n.t('feat.cwdecoder'), route: 'cwdecoder', icon: '🎧', desc: I18n.t('feat.cwdecoder.desc') },
+          { name: I18n.t('feat.ft8trcv'), route: 'ft8trcv', icon: '📡', desc: I18n.t('feat.ft8trcv.desc') },
+          { name: I18n.t('feat.radio'), route: 'radio', icon: '📻', desc: I18n.t('feat.radio.desc') },
+          { name: I18n.t('feat.aprs'), route: 'aprs', icon: '🧭', desc: I18n.t('feat.aprs.desc') },
+          { name: I18n.t('feat.sotapota'), route: 'sotapota', icon: '⛰️', desc: I18n.t('feat.sotapota.desc') }
+        ]
+      },
+      {
+        title: I18n.t('home.group.obs'),
+        icon: '🌍',
+        items: [
+          { name: I18n.t('feat.dxcluster'), route: 'dxcluster', icon: '🌐', desc: I18n.t('feat.dxcluster.desc') },
+          { name: I18n.t('feat.rbn'), route: 'rbn', icon: '🛰️', desc: I18n.t('feat.rbn.desc') },
+          { name: I18n.t('feat.propagation'), route: 'propagation', icon: '☀️', desc: I18n.t('feat.propagation.desc') },
+          { name: I18n.t('feat.satellite'), route: 'satellite', icon: '🛰️', desc: I18n.t('feat.satellite.desc') },
+          { name: I18n.t('feat.contestcal'), route: 'contestcal', icon: '📅', desc: I18n.t('feat.contestcal.desc') },
+          { name: I18n.t('feat.clock'), route: 'clock', icon: '🕐', desc: I18n.t('feat.clock.desc') }
+        ]
+      },
+      {
+        title: I18n.t('home.group.records'),
+        icon: '📒',
+        items: [
+          { name: I18n.t('feat.log'), route: 'log', icon: '📖', desc: I18n.t('feat.log.desc') },
+          { name: I18n.t('feat.contest'), route: 'contest', icon: '🏆', desc: I18n.t('feat.contest.desc') },
+          { name: I18n.t('feat.qsl'), route: 'qsl', icon: '🖼️', desc: I18n.t('feat.qsl.desc') },
+          { name: I18n.t('feat.stats'), route: 'stats', icon: '📊', desc: I18n.t('feat.stats.desc') }
+        ]
+      },
+      {
+        title: I18n.t('home.group.aux'),
+        icon: '🧰',
+        items: [
+          { name: I18n.t('feat.callsign'), route: 'callsign', icon: '🪪', desc: I18n.t('feat.callsign.desc') },
+          { name: I18n.t('feat.exam'), route: 'exam', icon: '🎓', desc: I18n.t('feat.exam.desc') },
+          { name: I18n.t('feat.antenna'), route: 'antenna', icon: '📐', desc: I18n.t('feat.antenna.desc') },
+          { name: I18n.t('feat.map'), route: 'map', icon: '🗺️', desc: I18n.t('feat.map.desc') },
+          { name: I18n.t('feat.location'), route: 'location', icon: '📍', desc: I18n.t('feat.location.desc') },
+          { name: I18n.t('feat.sync'), route: 'sync', icon: '☁️', desc: I18n.t('feat.sync.desc') },
+          { name: I18n.t('feat.bandplan'), route: 'bandplan', icon: '🎚️', desc: I18n.t('feat.bandplan.desc') }
+        ]
+      },
+      {
+        title: I18n.t('home.group.settings'),
+        icon: '⚙️',
+        items: [
+          { name: I18n.t('feat.settings'), route: 'settings', icon: '⚙️', desc: I18n.t('feat.settings.desc') }
+        ]
+      }
+    ];
+  }
+
+  private onLangChanged(): void {
+    this.buildGroups();
+  }
 
   aboutToAppear(): void {
+    this.buildGroups();
     this.updateClock();
     this.timerId = setInterval(() => {
       this.updateClock();
@@ -146,7 +159,7 @@ export struct HomePage {
         // 顶部 Hero（紧凑，含 UTC 时间）
         Row() {
           Row({ space: 8 }) {
-            Text('业余无线电工具箱')
+            Text(I18n.t('home.app_name'))
               .fontSize(22)
               .fontWeight(FontWeight.Bold)
               .maxLines(1)
@@ -183,13 +196,14 @@ export struct HomePage {
             Row({ space: 6 }) {
               Text('🗺️')
                 .fontSize(14)
-              Text('通联地图')
+              Text(I18n.t('home.map_card'))
                 .fontSize(15)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.text_primary'))
             }
             Blank()
-            Text(this.qsos.length.toString() + ' 条通联 · ' + this.gridCount.toString() + ' 个网格')
+            Text(this.qsos.length.toString() + I18n.t('home.qso_unit')
+              + this.gridCount.toString() + I18n.t('home.grid_unit'))
               .fontSize(11)
               .fontColor($r('app.color.text_secondary'))
           }
@@ -211,7 +225,7 @@ export struct HomePage {
             .borderRadius(10)
             .clip(true)
 
-          Text('展开大图 ›')
+          Text(I18n.t('home.expand_map'))
             .fontSize(12)
             .fontColor($r('app.color.accent'))
             .alignSelf(ItemAlign.End)
@@ -264,7 +278,7 @@ export struct HomePage {
                 .onClick(() => {
                   this.stack.pushPathByName(item.route, null);
                 })
-              }, (item: FeatureItem) => item.route)
+              }, (item: FeatureItem) => item.route + '_' + item.name)
             }
             .width('100%')
           }

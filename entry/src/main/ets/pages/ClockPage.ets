@@ -7,6 +7,7 @@ import { UtcClock, SolarInfo } from '../common/UtcClock';
 import { LocationService } from '../common/LocationService';
 import { gridToLatLng } from '../common/GridLocator';
 import { common } from '@kit.AbilityKit';
+import { I18n } from '../common/I18n';
 
 /** solarCard 参数对象：@Builder 按引用传参才能响应太阳数据刷新 */
 interface SolarCardData {
@@ -352,5 +353,5 @@ export function ClockBuilder() {
   NavDestination() {
     ClockPage()
   }
-  .title('世界时钟')
+  .title(I18n.t('title.clock'))
 }

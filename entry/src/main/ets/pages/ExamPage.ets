@@ -15,6 +15,7 @@ import {
   MODE_EXAM,
   MODE_WRONG
 } from '../common/ExamService';
+import { I18n } from '../common/I18n';
 
 /** 错题回顾条目 */
 class ReviewItem {
@@ -33,11 +34,6 @@ interface ModeCardData {
   icon: string;
   title: string;
   desc: string;
-}
-
-/** quizBody 参数对象：@Builder 按引用传参才能响应状态变化 */
-interface QuizBodyData {
-  q: ExamQuestion;
 }
 
 @Component
@@ -681,17 +677,18 @@ export struct ExamPage {
     })
   }
 
+  /** 无参数 @Builder：直接读取 this.session[this.idx]，避免传参快照导致题目不刷新 */
   @Builder
-  quizBody(data: QuizBodyData) {
+  quizBody() {
     Column() {
       Row({ space: 6 }) {
-        Text(data.q.category)
+        Text(this.safeQuestion().category)
           .fontSize(10)
           .fontColor($r('app.color.accent'))
           .backgroundColor($r('app.color.accent_soft'))
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
           .borderRadius(4)
-        if (data.q.isMulti) {
+        if (this.safeQuestion().isMulti) {
           Text('多选')
             .fontSize(10)
             .fontColor($r('app.color.warning'))
@@ -699,26 +696,26 @@ export struct ExamPage {
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
             .borderRadius(4)
         }
-        Text(data.q.id)
+        Text(this.safeQuestion().id)
           .fontSize(10)
           .fontColor($r('app.color.text_tertiary'))
       }
       .width('100%')
       .margin({ bottom: 8 })
 
-      Text(data.q.question)
+      Text(this.safeQuestion().question)
         .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.text_primary'))
         .width('100%')
         .margin({ bottom: 14 })
 
-      ForEach(data.q.options, (opt: string, i: number) => {
-        this.optionRow(data.q, i)
+      ForEach(this.safeQuestion().options, (opt: string, i: number) => {
+        this.optionRow(this.safeQuestion(), i)
       }, (opt: string, i: number) => this.idx.toString() + '_' + i.toString() + '_' + opt)
 
       // 多选题提交按钮（练习/错题模式）
-      if (this.mode !== MODE_EXAM && data.q.isMulti && !this.revealed) {
+      if (this.mode !== MODE_EXAM && this.safeQuestion().isMulti && !this.revealed) {
         Button('确认答案')
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
@@ -735,12 +732,12 @@ export struct ExamPage {
       // 练习模式判分结果
       if (this.mode !== MODE_EXAM && this.revealed) {
         Row({ space: 6 }) {
-          Text(this.isCorrectAnswer(this.selected, data.q) ? '✓ 回答正确' : '✗ 回答错误')
+          Text(this.isCorrectAnswer(this.selected, this.safeQuestion()) ? '✓ 回答正确' : '✗ 回答错误')
             .fontSize(13)
             .fontWeight(FontWeight.Bold)
-            .fontColor(this.isCorrectAnswer(this.selected, data.q) ? $r('app.color.success') : $r('app.color.danger'))
-          if (data.q.isMulti) {
-            Text('正确答案：' + this.lettersOf(data.q.answerIdx))
+            .fontColor(this.isCorrectAnswer(this.selected, this.safeQuestion()) ? $r('app.color.success') : $r('app.color.danger'))
+          if (this.safeQuestion().isMulti) {
+            Text('正确答案：' + this.lettersOf(this.safeQuestion().answerIdx))
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
           }
@@ -805,7 +802,7 @@ export struct ExamPage {
       Scroll() {
         Column() {
           if (this.session.length > 0) {
-            this.quizBody({ q: this.safeQuestion() })
+            this.quizBody()
           }
         }
         .padding({ left: 16, right: 16, bottom: 12 })
@@ -1075,5 +1072,5 @@ export function ExamBuilder() {
   NavDestination() {
     ExamPage()
   }
-  .title('考试练习')
+  .title(I18n.t('title.exam'))
 }

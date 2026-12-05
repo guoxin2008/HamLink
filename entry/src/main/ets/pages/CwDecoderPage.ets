@@ -8,6 +8,7 @@ import { audio } from '@kit.AudioKit';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { CwDecoderEngine } from '../common/CwDecoder';
+import { I18n } from '../common/I18n';
 
 @Component
 export struct CwDecoderPage {
@@ -282,5 +283,5 @@ export function CwDecoderBuilder() {
   NavDestination() {
     CwDecoderPage()
   }
-  .title('CW 解码器')
+  .title(I18n.t('title.cwdecoder'))
 }

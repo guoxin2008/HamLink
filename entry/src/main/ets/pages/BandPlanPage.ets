@@ -4,6 +4,7 @@
  * 支持按类别筛选、频率查询
  */
 import { BandPlanService, Band, BandSegment, BandSegmentType, IaruRegion } from '../common/BandPlanService';
+import { I18n } from '../common/I18n';
 
 @Component
 export struct BandPlanPage {
@@ -271,5 +272,5 @@ export function BandPlanBuilder() {
   NavDestination() {
     BandPlanPage()
   }
-  .title('频段计划')
+  .title(I18n.t('title.bandplan'))
 }

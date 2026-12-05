@@ -8,6 +8,7 @@ import { LocationService } from '../common/LocationService';
 import { lookupDxcc } from '../common/DxccDatabase';
 import { gridToLatLng, distanceKm, bearingDeg, bearingText } from '../common/GridLocator';
 import { common } from '@kit.AbilityKit';
+import { I18n } from '../common/I18n';
 
 const BANDS: string[] = ['ALL', '160m', '80m', '40m', '30m', '20m', '17m', '15m', '12m', '10m', '6m', '2m'];
 
@@ -281,5 +282,5 @@ export function DxClusterBuilder() {
   NavDestination() {
     DxClusterPage()
   }
-  .title('DX Cluster')
+  .title(I18n.t('title.dxcluster'))
 }

@@ -6,6 +6,7 @@ import { AprsService, AprsPosition, AprsMessage, AprsStation, AprsStatus } from 
 import { LocationService } from '../common/LocationService';
 import { gridToLatLng } from '../common/GridLocator';
 import { common } from '@kit.AbilityKit';
+import { I18n } from '../common/I18n';
 
 const SERVERS: string[] = AprsService.getServers();
 
@@ -462,5 +463,5 @@ export function AprsBuilder() {
   NavDestination() {
     AprsPage()
   }
-  .title('APRS')
+  .title(I18n.t('title.aprs'))
 }

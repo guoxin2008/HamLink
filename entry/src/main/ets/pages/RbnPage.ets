@@ -7,6 +7,7 @@
 import { RbnService, RbnSpot, RbnServer } from '../common/RbnService';
 import { LocationService } from '../common/LocationService';
 import { common } from '@kit.AbilityKit';
+import { I18n } from '../common/I18n';
 
 const BANDS: string[] = ['ALL', '160m', '80m', '40m', '30m', '20m', '17m', '15m', '12m', '10m', '6m'];
 
@@ -351,5 +352,5 @@ export function RbnBuilder() {
   NavDestination() {
     RbnPage()
   }
-  .title('RBN 监测')
+  .title(I18n.t('title.rbn'))
 }

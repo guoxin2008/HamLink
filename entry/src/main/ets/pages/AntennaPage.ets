@@ -5,6 +5,7 @@
  * 公式含 0.95 缩短因子（末端效应），结果仅供参考，实际制作需修剪调整
  */
 import { common } from '@kit.AbilityKit';
+import { I18n } from '../common/I18n';
 
 /** 波段快捷项 */
 class BandPreset {
@@ -355,5 +356,5 @@ export function AntennaBuilder() {
   NavDestination() {
     AntennaPage()
   }
-  .title('天线计算器')
+  .title(I18n.t('title.antenna'))
 }

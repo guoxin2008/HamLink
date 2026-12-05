@@ -8,7 +8,12 @@ import { QsoFull } from '../common/QsoAnalyzer';
 import { LocationService } from '../common/LocationService';
 import { DbService } from '../common/DbService';
 import { DxClusterService, DxSpot } from '../common/DxClusterService';
+import { SatelliteService } from '../common/SatelliteService';
 import { WorldMapCanvas, MapPoint, BAND_COLORS } from '../components/WorldMap';
+import { I18n } from '../common/I18n';
+
+/** 卫星下拉选项（与 SatelliteService 列表顺序一致） */
+const SAT_NAMES: string[] = SatelliteService.getSatellites().map((s): string => s.name);
 
 @Component
 export struct MapPage {
@@ -109,13 +114,11 @@ export struct MapPage {
       if (this.showSat) {
         Row({ space: 8 }) {
           Text('卫星:').fontSize(12).fontColor($r('app.color.text_secondary'))
-          Select([
-            { value: 'ISS' }, { value: 'SO-50' }, { value: 'AO-91' },
-            { value: 'AO-92' }, { value: 'PO-101' }, { value: 'CAS-3H' },
-            { value: 'CAS-4A' }, { value: 'CAS-4B' }
-          ])
+          Select(SAT_NAMES.map((n: string): SelectOption => {
+            return { value: n };
+          }))
             .selected(this.selectedSat)
-            .value('ISS')
+            .value(this.selectedSat >= 0 && this.selectedSat < SAT_NAMES.length ? SAT_NAMES[this.selectedSat] : '')
             .onSelect((idx: number) => { this.selectedSat = idx; })
             .layoutWeight(1)
             .height(32)
@@ -209,5 +212,5 @@ export function MapBuilder() {
   NavDestination() {
     MapPage()
   }
-  .title('通联地图')
+  .title(I18n.t('title.map'))
 }

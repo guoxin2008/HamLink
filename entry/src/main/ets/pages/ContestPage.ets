@@ -7,6 +7,7 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { ContestService, ContestRule, ContestQso, ContestScore, ContestType } from '../common/ContestService';
 import { LocationService } from '../common/LocationService';
 import { freqToBand } from '../common/GridLocator';
+import { I18n } from '../common/I18n';
 
 const CONTEST_NAMES: string[] = ['CQ WW DX', 'ARRL DX', 'WAE DC', 'Field Day', '自定义'];
 const CONTEST_TYPES: ContestType[] = ['cqww', 'arrldx', 'waedc', 'fieldday', 'custom'];
@@ -340,5 +341,5 @@ export function ContestBuilder() {
   NavDestination() {
     ContestPage()
   }
-  .title('竞赛模式')
+  .title(I18n.t('title.contest'))
 }

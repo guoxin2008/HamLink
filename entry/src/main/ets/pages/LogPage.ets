@@ -12,6 +12,7 @@ import { LocationService } from '../common/LocationService';
 import { QsoAnalyzer, QsoFull } from '../common/QsoAnalyzer';
 import { DbService, QsoInput } from '../common/DbService';
 import { AdifImporter } from '../common/AdifImporter';
+import { I18n } from '../common/I18n';
 
 const MODES: string[] = ['SSB', 'CW', 'FM', 'FT8', 'AM', 'DIGI', 'PSK', 'RTTY'];
 
@@ -513,5 +514,5 @@ export function LogBuilder() {
   NavDestination() {
     LogPage()
   }
-  .title('通联日志')
+  .title(I18n.t('title.log'))
 }

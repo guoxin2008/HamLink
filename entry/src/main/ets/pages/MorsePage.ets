@@ -4,6 +4,7 @@
  */
 import { MorseSegment, textToMorse, morseToSegments } from '../common/MorseCode';
 import { TonePlayer } from '../audio/TonePlayer';
+import { I18n } from '../common/I18n';
 
 @Component
 export struct MorsePage {
@@ -86,5 +87,5 @@ export function MorseBuilder() {
   NavDestination() {
     MorsePage()
   }
-  .title('电码练习')
+  .title(I18n.t('title.morse'))
 }

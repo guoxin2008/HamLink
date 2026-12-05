@@ -9,7 +9,9 @@ import { LocationService } from '../common/LocationService';
 import { gridToLatLng } from '../common/GridLocator';
 import { RadioManager } from '../common/RadioManager';
 import { CatService, RadioMode } from '../common/CatService';
+import { ConnectionType } from '../common/RadioConnection';
 import { common } from '@kit.AbilityKit';
+import { I18n } from '../common/I18n';
 
 @Component
 export struct SatellitePage {
@@ -89,10 +91,21 @@ export struct SatellitePage {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     try {
       const configs = await RadioManager.loadAllConfigs(ctx);
+      // 预检电台连接配置，未配置时给出明确引导而非笼统的「电台连接失败」
+      if (configs.conn.type === ConnectionType.NONE
+        || (configs.conn.type === ConnectionType.WIFI && configs.conn.wifiHost === '')) {
+        this.getUIContext().getPromptAction().showToast({
+          message: '尚未配置电台连接，请先在「电台控制」页配置并连接电台'
+        });
+        return;
+      }
       this.mgr.setRadioConfig(configs.radio);
       const ok = await this.mgr.connect(configs.conn);
       if (!ok) {
-        this.getUIContext().getPromptAction().showToast({ message: '电台连接失败' });
+        this.radioConnected = false;
+        this.getUIContext().getPromptAction().showToast({
+          message: '电台连接失败，请检查电台电源/连接后在「电台控制」页重试'
+        });
         return;
       }
       this.radioConnected = true;
@@ -184,8 +197,13 @@ export struct SatellitePage {
       this.getUIContext().getPromptAction().showToast({ message: '已设置提醒，过境前 5 分钟通知你' });
     } else if (r === 1) {
       this.getUIContext().getPromptAction().showToast({ message: '距过境不足 5 分钟，无法设置提醒' });
+    } else if (r === 2) {
+      this.getUIContext().getPromptAction().showToast({ message: '通知未开启，请在系统设置中允许本应用通知' });
+    } else if (r === 3) {
+      this.reminderKeys.push(key);
+      this.getUIContext().getPromptAction().showToast({ message: '已设置应用内提醒（应用运行期间有效）' });
     } else {
-      this.getUIContext().getPromptAction().showToast({ message: '提醒设置失败，请在系统设置中开启通知权限' });
+      this.getUIContext().getPromptAction().showToast({ message: '提醒设置失败，请稍后重试' });
     }
   }
 
@@ -496,5 +514,5 @@ export function SatelliteBuilder() {
   NavDestination() {
     SatellitePage()
   }
-  .title('卫星过境')
+  .title(I18n.t('title.satellite'))
 }

@@ -4,6 +4,7 @@
  */
 import { common } from '@kit.AbilityKit';
 import { SotaPotaService, Activation, ActivationStats, ActivationType } from '../common/SotaPotaService';
+import { I18n } from '../common/I18n';
 
 @Component
 export struct SotaPotaPage {
@@ -408,5 +409,5 @@ export function SotaPotaBuilder() {
   NavDestination() {
     SotaPotaPage()
   }
-  .title('SOTA / POTA / IOTA')
+  .title(I18n.t('title.sotapota'))
 }

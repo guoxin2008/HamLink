@@ -7,6 +7,7 @@ import { common } from '@kit.AbilityKit';
 import { QslService, QslCard, QslStatus, QslType, QslTemplate, QslStats } from '../common/QslService';
 import { DbService, QsoFull } from '../common/DbService';
 import { LocationService } from '../common/LocationService';
+import { I18n } from '../common/I18n';
 
 @Component
 export struct QslPage {
@@ -355,7 +356,7 @@ export struct QslPage {
               .backgroundColor($r('app.color.card_bg'))
               .borderRadius(8)
             }
-          }, (card: QslCard) => card.id.toString())
+          }, (card: QslCard) => card.id.toString() + '_' + card.status)
         }
         .layoutWeight(1)
         .width('100%')
@@ -373,5 +374,5 @@ export function QslBuilder() {
   NavDestination() {
     QslPage()
   }
-  .title('QSL 卡片')
+  .title(I18n.t('title.qsl'))
 }

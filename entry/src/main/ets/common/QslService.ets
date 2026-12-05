@@ -183,15 +183,33 @@ export class QslService {
     return cards;
   }
 
-  /** 更新卡片状态 */
+  /** 更新卡片状态（保留已记录的发送/接收日期，仅在新阶段补齐） */
   static async updateStatus(ctx: common.UIAbilityContext, id: number, status: QslStatus): Promise<void> {
     const store = await DbService.getStore(ctx);
+    // 读取现有日期，避免状态流转时把已记录的日期抹掉
+    const predQuery = new relationalStore.RdbPredicates('qsl_card');
+    predQuery.equalTo('id', id);
+    let sentDate = '';
+    let receivedDate = '';
+    const rs = await store.query(predQuery, ['sent_date', 'received_date']);
+    if (rs.goToNextRow()) {
+      sentDate = rs.getString(rs.getColumnIndex('sent_date'));
+      receivedDate = rs.getString(rs.getColumnIndex('received_date'));
+    }
+    rs.close();
+    const today = QslService.todayStr();
+    if ((status === 'sent' || status === 'confirmed') && sentDate === '') {
+      sentDate = today;
+    }
+    if ((status === 'received' || status === 'confirmed') && receivedDate === '') {
+      receivedDate = today;
+    }
     const pred = new relationalStore.RdbPredicates('qsl_card');
     pred.equalTo('id', id);
     const bucket: relationalStore.ValuesBucket = {
       'status': status,
-      'sent_date': status === 'sent' || status === 'confirmed' ? QslService.todayStr() : '',
-      'received_date': status === 'received' || status === 'confirmed' ? QslService.todayStr() : ''
+      'sent_date': sentDate,
+      'received_date': receivedDate
     };
     await store.update(bucket, pred);
   }

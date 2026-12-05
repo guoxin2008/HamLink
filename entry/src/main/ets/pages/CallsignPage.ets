@@ -11,6 +11,7 @@ import { lookupDxcc } from '../common/DxccDatabase';
 import { gridToLatLng, distanceKm, bearingDeg, bearingText } from '../common/GridLocator';
 import { LocationService } from '../common/LocationService';
 import { SecureStore } from '../common/SecureStore';
+import { I18n } from '../common/I18n';
 
 interface CachedCall {
   callsign: string;
@@ -367,5 +368,5 @@ export function CallsignBuilder() {
   NavDestination() {
     CallsignPage()
   }
-  .title('呼号查询')
+  .title(I18n.t('title.callsign'))
 }

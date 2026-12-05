@@ -7,6 +7,7 @@
 import { LocationService, LocationResult } from '../common/LocationService';
 import { gridToLatLng } from '../common/GridLocator';
 import { common, abilityAccessCtrl } from '@kit.AbilityKit';
+import { I18n } from '../common/I18n';
 
 @Component
 export struct LocationPage {
@@ -197,5 +198,5 @@ export function LocationBuilder() {
   NavDestination() {
     LocationPage()
   }
-  .title('定位工具')
+  .title(I18n.t('title.location'))
 }

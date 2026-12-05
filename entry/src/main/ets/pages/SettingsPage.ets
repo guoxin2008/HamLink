@@ -1,6 +1,7 @@
 /**
  * 设置页（v0.4.2 新增）
- * 统一管理本台信息、数据备份/恢复、关于
+ * 统一管理本台信息、数据备份/恢复、语言切换、关于
+ * v1.0.2：文本接入 I18n，语言切换即时生效（@StorageProp('app_lang') 驱动刷新）
  */
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
@@ -19,11 +20,11 @@ export struct SettingsPage {
   @State dxccInfo: string = '';
   @State qsoCount: number = 0;
   @State showAbout: boolean = false;
-  @State langZh: boolean = true;
+  /** 跟随 AppStorage('app_lang')，语言切换时触发本页重新渲染 */
+  @StorageProp('app_lang') appLang: string = 'zh';
 
   aboutToAppear(): void {
     this.loadSettings();
-    this.langZh = I18n.isZh();
   }
 
   private async loadSettings(): Promise<void> {
@@ -59,7 +60,7 @@ export struct SettingsPage {
     }
 
     this.updateDxccPreview();
-    this.getUIContext().getPromptAction().showToast({ message: '设置已保存' });
+    this.getUIContext().getPromptAction().showToast({ message: I18n.t('set.saved') });
   }
 
   build() {
@@ -67,10 +68,10 @@ export struct SettingsPage {
       Column({ space: 14 }) {
         // ===== 本台信息 =====
         Column({ space: 10 }) {
-          Text('本台信息')
+          Text(I18n.t('set.station'))
             .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
 
-          TextInput({ text: this.homeCallsign, placeholder: '本台呼号（如 BG1ABC）' })
+          TextInput({ text: this.homeCallsign, placeholder: I18n.t('set.callsign_ph') })
             .onChange((v: string) => {
               this.homeCallsign = v;
               this.updateDxccPreview();
@@ -81,14 +82,14 @@ export struct SettingsPage {
             Text(this.dxccInfo).fontSize(12).fontColor($r('app.color.success')).width('100%')
           }
 
-          TextInput({ text: this.homeGrid, placeholder: '本台网格（如 OM89wx）' })
+          TextInput({ text: this.homeGrid, placeholder: I18n.t('set.grid_ph') })
             .onChange((v: string) => { this.homeGrid = v; })
             .width('100%')
 
           Row({ space: 8 }) {
-            Text('可在「定位」页用北斗自动获取网格')
+            Text(I18n.t('set.locate_hint'))
               .fontSize(11).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-            Button('保存')
+            Button(I18n.t('common.save'))
               .height(32)
               .backgroundColor($r('app.color.accent'))
               .onClick(() => { this.saveSettings(); })
@@ -103,19 +104,19 @@ export struct SettingsPage {
 
         // ===== 数据管理 =====
         Column({ space: 8 }) {
-          Text('数据管理')
+          Text(I18n.t('set.data'))
             .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
 
           Row({ space: 8 }) {
-            Text('通联记录备份')
+            Text(I18n.t('set.backup_row'))
               .fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)
-            Button('导出 ADIF')
+            Button(I18n.t('set.export_adif'))
               .height(32).fontSize(11)
               .onClick(() => { this.exportBackup(); })
           }
           .width('100%')
 
-          Text('导出的 ADIF 文件可用于在其他日志软件中导入恢复，或上传到云端同步平台')
+          Text(I18n.t('set.backup_hint'))
             .fontSize(11).fontColor($r('app.color.text_secondary'))
         }
         .width('100%')
@@ -126,17 +127,17 @@ export struct SettingsPage {
 
         // ===== 语言设置 =====
         Column({ space: 8 }) {
-          Text('语言 / Language')
+          Text(I18n.t('set.lang_title'))
             .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
 
           Row({ space: 12 }) {
             Button('中文')
               .height(32).fontSize(12)
-              .backgroundColor(this.langZh ? $r('app.color.accent') : $r('app.color.fill_bg'))
+              .backgroundColor(I18n.isZh() ? $r('app.color.accent') : $r('app.color.fill_bg'))
               .onClick(() => { this.switchLang(true); })
             Button('English')
               .height(32).fontSize(12)
-              .backgroundColor(!this.langZh ? $r('app.color.accent') : $r('app.color.fill_bg'))
+              .backgroundColor(!I18n.isZh() ? $r('app.color.accent') : $r('app.color.fill_bg'))
               .onClick(() => { this.switchLang(false); })
           }
           .width('100%')
@@ -149,11 +150,11 @@ export struct SettingsPage {
 
         // ===== 同步状态 =====
         Column({ space: 8 }) {
-          Text('同步状态')
+          Text(I18n.t('set.sync_status'))
             .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-          Text('在「同步」页配置 LoTW / QRZ / ClubLog / Wavelog 凭据')
+          Text(I18n.t('set.sync_hint1'))
             .fontSize(12).fontColor($r('app.color.text_secondary'))
-          Text('配置后可一键同步全部 QSO 到四个平台')
+          Text(I18n.t('set.sync_hint2'))
             .fontSize(12).fontColor($r('app.color.text_secondary'))
         }
         .width('100%')
@@ -165,10 +166,10 @@ export struct SettingsPage {
         // ===== 关于 =====
         Column({ space: 8 }) {
           Row() {
-            Text('关于')
+            Text(I18n.t('settings.about'))
               .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
               .layoutWeight(1)
-            Button(this.showAbout ? '收起' : '展开')
+            Button(this.showAbout ? I18n.t('set.collapse') : I18n.t('set.expand'))
               .height(28).fontSize(11)
               .onClick(() => { this.showAbout = !this.showAbout; })
           }
@@ -176,17 +177,18 @@ export struct SettingsPage {
 
           if (this.showAbout) {
             Column({ space: 4 }) {
-              Text('业余无线电工具箱 v1.0.0').fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-              Text('鸿蒙原生业余无线电通联管理平台').fontSize(12).fontColor($r('app.color.text_secondary'))
+              Text(I18n.t('home.app_name') + ' v1.0.0')
+                .fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+              Text(I18n.t('set.tagline')).fontSize(12).fontColor($r('app.color.text_secondary'))
               Text('').fontSize(10)
-              Text('功能：电码训练 | FT8 编解码 | 呼号查询 | 传播预测 | 通联日志 | 统计分析 | 地图通联 | 北斗定位 | 四路云同步 | CAT 控制 | DX Cluster | 卫星预报 | ADIF 导入导出 | 多语言')
+              Text(I18n.t('set.features'))
                 .fontSize(11).fontColor($r('app.color.text_secondary'))
               Text('').fontSize(10)
-              Text('FT8 编解码引擎：ft8_lib (MIT)')
+              Text(I18n.t('set.about_engine'))
                 .fontSize(11).fontColor($r('app.color.text_secondary'))
-              Text('LoTW 签名：OpenSSL RSA SHA-1')
+              Text(I18n.t('set.about_lotw'))
                 .fontSize(11).fontColor($r('app.color.text_secondary'))
-              Text('数据源：HamQTH / hamqsl / QRZ / ClubLog / Wavelog / ARRL LoTW')
+              Text(I18n.t('set.about_sources'))
                 .fontSize(11).fontColor($r('app.color.text_secondary'))
             }
             .width('100%')
@@ -209,8 +211,9 @@ export struct SettingsPage {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const lang: Lang = toZh ? 'zh' : 'en';
     await I18n.setLang(ctx, lang);
-    this.langZh = toZh;
-    this.getUIContext().getPromptAction().showToast({ message: toZh ? '已切换为中文' : 'Switched to English' });
+    this.getUIContext().getPromptAction().showToast({
+      message: toZh ? I18n.t('set.switched_zh') : I18n.t('set.switched_en')
+    });
   }
 
   private async exportBackup(): Promise<void> {
@@ -222,9 +225,12 @@ export struct SettingsPage {
       const file = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
       fs.writeSync(file.fd, text);
       fs.closeSync(file);
-      this.getUIContext().getPromptAction().showToast({ message: `已备份 ${all.length} 条到 ${path}` });
+      this.getUIContext().getPromptAction().showToast({
+        message: I18n.t('set.backup_done_prefix') + all.length.toString()
+          + I18n.t('set.backup_done_suffix') + path
+      });
     } catch (e) {
-      this.getUIContext().getPromptAction().showToast({ message: '备份失败: ' + (e as Error).message });
+      this.getUIContext().getPromptAction().showToast({ message: I18n.t('set.backup_fail') + (e as Error).message });
     }
   }
 }
@@ -235,5 +241,5 @@ export function SettingsBuilder() {
   NavDestination() {
     SettingsPage()
   }
-  .title('设置')
+  .title(I18n.t('title.settings'))
 }

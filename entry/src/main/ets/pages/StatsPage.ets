@@ -8,6 +8,7 @@ import { QsoAnalyzer, QsoFull, QsoStats, QsoAnDxccCount, QsoAnGridCount } from '
 import { LocationService } from '../common/LocationService';
 import { DxccEntity } from '../common/DxccDatabase';
 import { DbService } from '../common/DbService';
+import { I18n } from '../common/I18n';
 
 @Component
 export struct StatsPage {
@@ -292,5 +293,5 @@ export function StatsBuilder() {
   NavDestination() {
     StatsPage()
   }
-  .title('统计分析')
+  .title(I18n.t('title.stats'))
 }

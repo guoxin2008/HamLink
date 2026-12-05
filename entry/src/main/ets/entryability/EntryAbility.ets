@@ -1,9 +1,12 @@
 import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { I18n } from '../common/I18n';
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    // 恢复用户语言偏好（异步），页面通过 AppStorage('app_lang') 响应刷新
+    I18n.init(this.context);
   }
 
   onDestroy(): void {

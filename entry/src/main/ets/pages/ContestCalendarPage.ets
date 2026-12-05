@@ -6,6 +6,7 @@
  */
 import { ContestReminderService } from '../common/ContestReminderService';
 import { common } from '@kit.AbilityKit';
+import { I18n } from '../common/I18n';
 
 /** 竞赛事件 */
 interface ContestEvent {
@@ -143,8 +144,13 @@ export struct ContestCalendarPage {
       });
     } else if (r === 1) {
       this.getUIContext().getPromptAction().showToast({ message: '该竞赛即将开始或已开始，无需提醒' });
+    } else if (r === 2) {
+      this.getUIContext().getPromptAction().showToast({ message: '通知未开启，请在系统设置中允许本应用通知' });
+    } else if (r === 3) {
+      this.reminderNames.push(c.name);
+      this.getUIContext().getPromptAction().showToast({ message: '已设置应用内提醒（应用运行期间有效）' });
     } else {
-      this.getUIContext().getPromptAction().showToast({ message: '提醒设置失败，请检查通知权限' });
+      this.getUIContext().getPromptAction().showToast({ message: '提醒设置失败，请稍后重试' });
     }
   }
 
@@ -297,5 +303,5 @@ export function ContestCalendarBuilder() {
   NavDestination() {
     ContestCalendarPage()
   }
-  .title('竞赛日历')
+  .title(I18n.t('title.contestcal'))
 }

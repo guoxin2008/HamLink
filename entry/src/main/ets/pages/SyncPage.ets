@@ -11,6 +11,7 @@ import { picker } from '@kit.CoreFileKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { LocationService } from '../common/LocationService';
 import { lookupDxcc } from '../common/DxccDatabase';
+import { I18n } from '../common/I18n';
 
 @Component
 export struct SyncPage {
@@ -550,5 +551,5 @@ export function SyncBuilder() {
   NavDestination() {
     SyncPage()
   }
-  .title('云同步')
+  .title(I18n.t('title.sync'))
 }
