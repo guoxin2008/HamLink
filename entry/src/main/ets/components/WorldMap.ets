@@ -2,7 +2,7 @@
  * WorldMapCanvas — 可复用世界通联地图组件
  * equirectangular 投影，Canvas transform 渲染，固定 2:1 画幅
  * 交互：单指拖动平移 / 双指捏合缩放（1~10x）/ 双击放大 / 点击选中数据点
- * 图层：大陆海岸线描边 / Maidenhead 网格（field 2 字符 + 高倍 4 字符 square）/
+ * 图层：大陆海岸线描边 / 中国南海诸岛·九段线 / Maidenhead 网格（field 2 字符 + 高倍 4 字符 square）/
  *   已通联网格高亮 / QSO 点位 + 大圆路径（可切回直线）/ DX spot / 卫星轨迹 /
  *   昼夜晨昏线 + 太阳直射点 / 赤道·回归线·极圈
  * 性能：可见范围裁剪、大圆路径与已通联网格缓存、zoom 分级标注、恒定屏幕尺寸标记
@@ -12,7 +12,7 @@ import { QsoFull } from '../common/QsoAnalyzer';
 import { DxSpot } from '../common/DxClusterService';
 import { Satellite, SatelliteService } from '../common/SatelliteService';
 import { gridToLatLng, latLngToGrid } from '../common/GridLocator';
-import { WORLD_OUTLINES, SEA_OVERLAYS } from './WorldOutlineData';
+import { WORLD_OUTLINES, SEA_OVERLAYS, CHINA_KEY_ISLANDS, NINE_DASH_LINES } from './WorldOutlineData';
 
 /** 频段颜色映射 */
 export const BAND_COLORS: Record<string, string> = {
@@ -609,6 +609,40 @@ export struct WorldMapCanvas {
       }
       canvas.closePath();
       canvas.fill();
+      canvas.stroke();
+    }
+
+    // ===== 中国关键岛礁（钓鱼岛/赤尾屿/西沙/南沙等，恒定屏幕尺寸） =====
+    canvas.fillStyle = this.colLand;
+    canvas.strokeStyle = this.colCoast;
+    canvas.lineWidth = Math.max(0.5, 0.7 * u / this.zoom);
+    for (const isl of CHINA_KEY_ISLANDS) {
+      if (isl[1] + 2 < vis.lonMin || isl[1] - 2 > vis.lonMax ||
+        isl[0] + 2 < vis.latMin || isl[0] - 2 > vis.latMax) {
+        continue;
+      }
+      const p = this.project(isl[0], isl[1]);
+      canvas.beginPath();
+      canvas.arc(p.x, p.y, Math.max(1.2, 2.2 * u / this.zoom), 0, 2 * Math.PI);
+      canvas.fill();
+      canvas.stroke();
+    }
+
+    // ===== 南海九段线 =====
+    canvas.strokeStyle = this.colCoast;
+    canvas.lineWidth = Math.max(0.8, 1.4 * u / this.zoom);
+    for (const seg of NINE_DASH_LINES) {
+      if (seg[0][1] + 3 < vis.lonMin || seg[0][1] - 3 > vis.lonMax ||
+        seg[1][1] + 3 < vis.lonMin || seg[1][1] - 3 > vis.lonMax ||
+        seg[0][0] + 3 < vis.latMin || seg[0][0] - 3 > vis.latMax ||
+        seg[1][0] + 3 < vis.latMin || seg[1][0] - 3 > vis.latMax) {
+        continue;
+      }
+      const p0 = this.project(seg[0][0], seg[0][1]);
+      const p1 = this.project(seg[1][0], seg[1][1]);
+      canvas.beginPath();
+      canvas.moveTo(p0.x, p0.y);
+      canvas.lineTo(p1.x, p1.y);
       canvas.stroke();
     }
 
