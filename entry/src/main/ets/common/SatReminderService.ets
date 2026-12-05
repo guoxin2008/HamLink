@@ -131,7 +131,12 @@ export class SatReminderService {
     }
   }
 
+  /**
+   * 提醒键：AOS 按分钟取整。
+   * 过境预测的 AOS 毫秒值在两次计算间存在秒级漂移，用原始毫秒做 key 会导致
+   * 重新预测后已设提醒匹配不上（铃铛状态丢失、重复设提醒），取整到分钟可稳定匹配。
+   */
   private static key(aosTimestamp: number): string {
-    return 'sat_reminder_' + aosTimestamp.toString();
+    return 'sat_reminder_' + Math.round(aosTimestamp / 60000).toString();
   }
 }
