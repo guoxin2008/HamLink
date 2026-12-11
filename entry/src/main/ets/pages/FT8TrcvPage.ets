@@ -55,6 +55,9 @@ const AUDIO_OPTIONS: Ft8AudioOption[] = [
   { value: 1, label: '电台 WLAN' }
 ];
 
+/** 发射时隙（FT8 奇偶交替：只在选定时隙发射，间隔 30 秒） */
+const SLOT_OPTIONS: string[] = ['偶数时隙', '奇数时隙'];
+
 const QS_IDLE = 'idle';
 const QS_CQ = 'cq';
 const QS_ANS = 'ans';
@@ -114,6 +117,8 @@ export struct FT8TrcvPage {
   @State bandIdx: number = 4;
   @State txTone: number = 800;
   @State txEnabled: boolean = false;
+  /** 发射时隙：0=偶数时隙，1=奇数时隙（FT8 交替发射，30s 一轮） */
+  @State txParity: number = 0;
   @State useCat: boolean = false;
   @State radioConnected: boolean = false;
   /** CAT 为实验功能，需在设置中开启 */
@@ -624,7 +629,10 @@ export struct FT8TrcvPage {
       }
     }
     if (!matched) {
-      this.handleSeqTimeout();
+      // 轮次/重试只在“我的发射时隙”推进，与真实发射节奏一致（每 30 秒一轮）
+      if (this.isMyTxSlot()) {
+        this.handleSeqTimeout();
+      }
     }
   }
 
@@ -766,6 +774,12 @@ export struct FT8TrcvPage {
 
   // ==================== 发射 ====================
 
+  /** 当前时隙是否为我的发射时隙（时隙按 15s 墙钟绝对编号，奇偶交替） */
+  private isMyTxSlot(): boolean {
+    const curSlot = Math.floor((this.nextSlotMs - SLOT_MS) / SLOT_MS);
+    return curSlot % 2 === this.txParity;
+  }
+
   private fireTx(): void {
     if (this.txPlaying) {
       return;
@@ -775,7 +789,9 @@ export struct FT8TrcvPage {
       msg = this.pendingTx;
       this.manualTx = false;
       this.pendingTx = '';
-    } else if (this.txEnabled && this.qsoState !== QS_IDLE && this.pendingTx !== '') {
+    } else if (this.txEnabled && this.qsoState !== QS_IDLE && this.pendingTx !== '' &&
+      this.isMyTxSlot()) {
+      // 自动 QSO：只在选定的奇/偶时隙发射，中间时隙保持接收
       msg = this.pendingTx;
     }
     if (msg === '') {
@@ -1432,6 +1448,19 @@ export struct FT8TrcvPage {
                 }
               })
             Text('允许发射').fontSize(10).fontColor(C_TEXT)
+          }
+          Row({ space: 3 }) {
+            Text('时隙').fontSize(10).fontColor(C_SUB)
+            Select(SLOT_OPTIONS.map((l: string): SelectOption => { return { value: l }; }))
+              .selected(this.txParity)
+              .value(SLOT_OPTIONS[this.txParity])
+              .backgroundColor(C_CARD2)
+              .fontColor(C_TEXT)
+              .height(28)
+              .onSelect((idx: number) => {
+                this.txParity = idx;
+                this.statusText = `发射时隙已设为${SLOT_OPTIONS[idx]}（每 30 秒发射一次）`;
+              })
           }
           if (this.expCat) {
             Row({ space: 4 }) {
