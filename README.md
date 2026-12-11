@@ -3,7 +3,7 @@
 **业余无线电全能工具箱** —— 一个为 HarmonyOS（鸿蒙）打造的 HAM 一站式 App，覆盖通联、观测、记录、户外激活等 21 项功能。
 
 ![HarmonyOS](https://img.shields.io/badge/HarmonyOS-NEXT%2FAPI12+-0a0a0a?logo=harmonyos)
-![Version](https://img.shields.io/badge/version-v1.0.0-blue)
+![Version](https://img.shields.io/badge/version-v1.0.1-blue)
 ![License](https://img.shields.io/badge/ft8__lib-MIT-green)
 
 ## 📸 界面预览
@@ -113,7 +113,7 @@ HamLink
 
 | 版本 | 主要内容 |
 |---|---|
-| v1.0.1 | 地图全面重构：setTransform 矩阵渲染、拖动/捏合/双击手势、QSO 大圆传播路径、昼夜晨昏线、海岸线描边、分级网格标注与视野裁剪；地图合规：补全雷州半岛、海南岛、台湾岛、钓鱼岛、赤尾屿等南海诸岛与九段线；修复考试练习切换题目不刷新；仓库安全清理（签名配置移出公开仓库） |
+| v1.0.1 | 地图全面重构：setTransform 矩阵渲染、拖动/捏合/双击手势、QSO 大圆传播路径、昼夜晨昏线、海岸线描边、分级网格标注与视野裁剪；地图合规：补全雷州半岛、海南岛、台湾岛、钓鱼岛、赤尾屿等南海诸岛与九段线；卫星提醒 key 分钟取整（修复重新预测后铃铛状态丢失）；首页版本号改为 bundleManager 动态读取；修复考试练习切换题目不刷新；仓库安全清理（签名配置移出公开仓库） |
 | v1.0.0 | 全部 21 项功能真机走查通过，v1.0 发布 |
 | v0.9.3 | 修复 @Builder 按值传参快照导致的渲染不刷新（传播/天线/时钟/考试 4 页）；频率输入框支持小数（NUMBER_DECIMAL） |
 | v0.9.2 | netSocket 域名 DNS 预解析（resolveHost）+ 友好网络错误提示；DX 集群预设服务器更新为大陆可达节点 |
