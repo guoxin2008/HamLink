@@ -582,7 +582,7 @@ export struct WorldMapCanvas {
     // ===== 大陆 + 海岸线描边 =====
     canvas.fillStyle = this.colLand;
     canvas.strokeStyle = this.colCoast;
-    canvas.lineWidth = Math.max(0.6, 0.8 * u);
+    canvas.lineWidth = Math.max(0.6, 0.8 * u) / this.zoom;
     for (const poly of WORLD_OUTLINES) {
       canvas.beginPath();
       for (let i = 0; i < poly.length; i++) {
@@ -617,7 +617,7 @@ export struct WorldMapCanvas {
     // ===== 中国关键岛礁（钓鱼岛/赤尾屿/西沙/南沙等，恒定屏幕尺寸） =====
     canvas.fillStyle = this.colLand;
     canvas.strokeStyle = this.colCoast;
-    canvas.lineWidth = Math.max(0.5, 0.7 * u / this.zoom);
+    canvas.lineWidth = Math.max(0.5, 0.7 * u) / this.zoom;
     for (const isl of CHINA_KEY_ISLANDS) {
       if (isl[1] + 2 < vis.lonMin || isl[1] - 2 > vis.lonMax ||
         isl[0] + 2 < vis.latMin || isl[0] - 2 > vis.latMax) {
@@ -625,14 +625,14 @@ export struct WorldMapCanvas {
       }
       const p = this.project(isl[0], isl[1]);
       canvas.beginPath();
-      canvas.arc(p.x, p.y, Math.max(1.2, 2.2 * u / this.zoom), 0, 2 * Math.PI);
+      canvas.arc(p.x, p.y, Math.max(1.2, 2.2 * u) / this.zoom, 0, 2 * Math.PI);
       canvas.fill();
       canvas.stroke();
     }
 
     // ===== 南海九段线 =====
     canvas.strokeStyle = this.colCoast;
-    canvas.lineWidth = Math.max(0.8, 1.4 * u / this.zoom);
+    canvas.lineWidth = Math.max(0.8, 1.4 * u) / this.zoom;
     for (const seg of NINE_DASH_LINES) {
       if (seg[0][1] + 3 < vis.lonMin || seg[0][1] - 3 > vis.lonMax ||
         seg[1][1] + 3 < vis.lonMin || seg[1][1] - 3 > vis.lonMax ||
@@ -674,7 +674,7 @@ export struct WorldMapCanvas {
 
     // ===== Maidenhead field 网格线（20°×10°，可见范围） =====
     canvas.strokeStyle = this.colGrid;
-    canvas.lineWidth = Math.max(0.5, 0.6 * u);
+    canvas.lineWidth = Math.max(0.5, 0.6 * u) / this.zoom;
     const lonStep = Math.ceil(vis.lonMin / 20) * 20;
     for (let lon = lonStep; lon <= vis.lonMax; lon += 20) {
       const p0 = this.project(vis.latMin, lon);
@@ -696,7 +696,7 @@ export struct WorldMapCanvas {
 
     // ===== 子网格线（2°×1°，高倍可见范围） =====
     if (this.zoom >= 2.5) {
-      canvas.lineWidth = Math.max(0.3, 0.3 * u);
+      canvas.lineWidth = Math.max(0.3, 0.3 * u) / this.zoom;
       canvas.globalAlpha = 0.7;
       const sLon = Math.ceil(vis.lonMin / 2) * 2;
       for (let lon = sLon; lon <= vis.lonMax; lon += 2) {
@@ -726,7 +726,7 @@ export struct WorldMapCanvas {
       if (this.zoom < 6) {
         // field 标注（zoom>2.5 后字号封顶，避免放大后过大）
         const raw = Math.max(8, this.W / 110);
-        const fs = this.zoom <= 2.5 ? raw : raw * 2.5 / this.zoom;
+        const fs = raw * Math.min(this.zoom, 1.6) / this.zoom;
         canvas.font = fs.toFixed(1) + 'px sans-serif';
         for (let fi = 0; fi < 18; fi++) {
           const lonC = fi * 20 + 10;
@@ -746,7 +746,7 @@ export struct WorldMapCanvas {
       }
       if (this.zoom >= 6) {
         // square 标注（4 字符，2°×1° 中心）
-        const fs = Math.max(7, this.W / 420);
+        const fs = Math.max(9, this.W / 90) / this.zoom;
         canvas.font = fs.toFixed(1) + 'px sans-serif';
         const sLon = Math.ceil((vis.lonMin + 180) / 2) * 2 - 180;
         const latTopStart = Math.ceil(90 - vis.latMax);
@@ -769,14 +769,14 @@ export struct WorldMapCanvas {
 
     // ===== 赤道（实线）/ 回归线·极圈（虚线） =====
     canvas.strokeStyle = this.colGrid;
-    canvas.lineWidth = Math.max(0.5, 0.7 * u);
+    canvas.lineWidth = Math.max(0.5, 0.7 * u) / this.zoom;
     const eq0 = this.project(0, -180);
     const eq1 = this.project(0, 180);
     canvas.beginPath();
     canvas.moveTo(eq0.x, eq0.y);
     canvas.lineTo(eq1.x, eq1.y);
     canvas.stroke();
-    canvas.setLineDash([5 * u, 4 * u]);
+    canvas.setLineDash([5 * u / this.zoom, 4 * u / this.zoom]);
     canvas.globalAlpha = 0.8;
     const specials: number[] = [23.436, -23.436, 66.564, -66.564];
     for (const lat of specials) {
@@ -801,14 +801,14 @@ export struct WorldMapCanvas {
     if (hasHome && home !== null) {
       canvas.fillStyle = this.colDanger;
       canvas.beginPath();
-      canvas.arc(home.x, home.y, Math.max(2, 5 * u / this.zoom), 0, 2 * Math.PI);
+      canvas.arc(home.x, home.y, Math.max(2, 5 * u) / this.zoom, 0, 2 * Math.PI);
       canvas.fill();
       canvas.strokeStyle = this.colDanger;
-      canvas.lineWidth = Math.max(0.5, 1 * u / this.zoom);
+      canvas.lineWidth = Math.max(0.5, 1 * u) / this.zoom;
       canvas.beginPath();
-      canvas.arc(home.x, home.y, Math.max(4, 10 * u / this.zoom), 0, 2 * Math.PI);
+      canvas.arc(home.x, home.y, Math.max(4, 10 * u) / this.zoom, 0, 2 * Math.PI);
       canvas.stroke();
-      const hfs = Math.max(5, Math.max(9, this.W / 100) / this.zoom);
+      const hfs = Math.max(5, Math.max(9, this.W / 100)) / this.zoom;
       canvas.font = hfs.toFixed(1) + 'px sans-serif';
       canvas.fillText(this.homeGrid !== '' ? this.homeGrid : 'QTH',
         home.x + 12 * u / this.zoom, home.y + 4 * u / this.zoom);
@@ -816,7 +816,7 @@ export struct WorldMapCanvas {
 
     // ===== QSO 通联点位 + 大圆路径 =====
     if (this.showQso) {
-      const ptR = Math.max(2, 3 * u / this.zoom);
+      const ptR = Math.max(2, 3 * u) / this.zoom;
       for (let qi = 0; qi < this.qsos.length; qi++) {
         const q = this.qsos[qi];
         let lat = q.lat;
@@ -840,7 +840,7 @@ export struct WorldMapCanvas {
         if (home !== null) {
           canvas.strokeStyle = color;
           canvas.globalAlpha = 0.25;
-          canvas.lineWidth = Math.max(0.6, 1.2 * u / this.zoom);
+          canvas.lineWidth = Math.max(0.6, 1.2 * u) / this.zoom;
           if (this.showGreatCircle && qi < this.gcCache.length && this.gcCache[qi].lats.length > 0) {
             const gc = this.gcCache[qi];
             canvas.beginPath();
@@ -884,7 +884,7 @@ export struct WorldMapCanvas {
     // ===== DX Cluster 实时 spot =====
     if (this.showDx) {
       const drawn = new Set<string>();
-      const dfs = Math.max(5, Math.max(9, this.W / 100) / this.zoom);
+      const dfs = Math.max(5, Math.max(9, this.W / 100)) / this.zoom;
       for (const spot of this.dxSpots) {
         const coords = lookupCallLatLng(spot.dxCall);
         if (coords === null) {
@@ -904,13 +904,13 @@ export struct WorldMapCanvas {
         canvas.globalAlpha = alpha;
         canvas.fillStyle = '#ff6b35';
         canvas.beginPath();
-        canvas.arc(pt.x, pt.y, Math.max(2, 4 * u / this.zoom), 0, 2 * Math.PI);
+        canvas.arc(pt.x, pt.y, Math.max(2, 4 * u) / this.zoom, 0, 2 * Math.PI);
         canvas.fill();
         canvas.strokeStyle = '#ff6b35';
-        canvas.lineWidth = Math.max(0.5, 1 * u / this.zoom);
+        canvas.lineWidth = Math.max(0.5, 1 * u) / this.zoom;
         canvas.globalAlpha = alpha * 0.5;
         canvas.beginPath();
-        canvas.arc(pt.x, pt.y, Math.max(3, 8 * u / this.zoom), 0, 2 * Math.PI);
+        canvas.arc(pt.x, pt.y, Math.max(3, 8 * u) / this.zoom, 0, 2 * Math.PI);
         canvas.stroke();
         canvas.globalAlpha = 1.0;
         canvas.fillStyle = '#ff6b35';
@@ -930,11 +930,11 @@ export struct WorldMapCanvas {
     if (this.showSat && this.satellites.length > this.selectedSat) {
       const sat = this.satellites[this.selectedSat];
       const now = Date.now();
-      const sfs = Math.max(5, Math.max(9, this.W / 100) / this.zoom);
+      const sfs = Math.max(5, Math.max(9, this.W / 100)) / this.zoom;
       // 过去 15 分钟轨迹（实线）
       canvas.strokeStyle = '#3fb950';
       canvas.globalAlpha = 0.3;
-      canvas.lineWidth = Math.max(0.6, 1 * u / this.zoom);
+      canvas.lineWidth = Math.max(0.6, 1 * u) / this.zoom;
       canvas.beginPath();
       let started = false;
       let prevLon = 0;
@@ -982,12 +982,12 @@ export struct WorldMapCanvas {
       canvas.globalAlpha = 0.15;
       canvas.fillStyle = '#3fb950';
       canvas.beginPath();
-      canvas.arc(satPt.x, satPt.y, Math.max(2, 6 * u / this.zoom), 0, 2 * Math.PI);
+      canvas.arc(satPt.x, satPt.y, Math.max(2, 6 * u) / this.zoom, 0, 2 * Math.PI);
       canvas.fill();
       canvas.globalAlpha = 1.0;
-      canvas.lineWidth = Math.max(0.6, 1.5 * u / this.zoom);
+      canvas.lineWidth = Math.max(0.6, 1.5 * u) / this.zoom;
       canvas.beginPath();
-      canvas.arc(satPt.x, satPt.y, Math.max(4, 12 * u / this.zoom), 0, 2 * Math.PI);
+      canvas.arc(satPt.x, satPt.y, Math.max(4, 12 * u) / this.zoom, 0, 2 * Math.PI);
       canvas.stroke();
       canvas.fillStyle = '#3fb950';
       canvas.font = sfs.toFixed(1) + 'px sans-serif';
@@ -1005,16 +1005,16 @@ export struct WorldMapCanvas {
     // ===== 选中点高亮 =====
     if (this.selLat >= -90 && this.selLat <= 90 && this.selLon >= -180 && this.selLon <= 180) {
       const sp = this.project(this.selLat, this.selLon);
-      const ringR = Math.max(5, 12 * u / this.zoom);
+      const ringR = Math.max(5, 12 * u) / this.zoom;
       canvas.strokeStyle = '#000000';
       canvas.globalAlpha = 0.5;
-      canvas.lineWidth = Math.max(1.5, 3 * u / this.zoom);
+      canvas.lineWidth = Math.max(1.5, 3 * u) / this.zoom;
       canvas.beginPath();
       canvas.arc(sp.x, sp.y, ringR, 0, 2 * Math.PI);
       canvas.stroke();
       canvas.globalAlpha = 1.0;
       canvas.strokeStyle = '#ffffff';
-      canvas.lineWidth = Math.max(1, 1.5 * u / this.zoom);
+      canvas.lineWidth = Math.max(1, 1.5 * u) / this.zoom;
       canvas.beginPath();
       canvas.arc(sp.x, sp.y, ringR, 0, 2 * Math.PI);
       canvas.stroke();
@@ -1105,7 +1105,7 @@ export struct WorldMapCanvas {
       }
     }
     canvas.strokeStyle = this.colLabel;
-    canvas.lineWidth = Math.max(0.6, 1.2 * u / this.zoom);
+    canvas.lineWidth = Math.max(0.6, 1.2 * u) / this.zoom;
     canvas.globalAlpha = 0.5;
     canvas.stroke();
     canvas.globalAlpha = 1.0;
@@ -1113,15 +1113,15 @@ export struct WorldMapCanvas {
     const sp = this.project(sun.lat, sun.lon);
     canvas.fillStyle = '#f5c542';
     canvas.beginPath();
-    canvas.arc(sp.x, sp.y, Math.max(2, 4 * u / this.zoom), 0, 2 * Math.PI);
+    canvas.arc(sp.x, sp.y, Math.max(2, 4 * u) / this.zoom, 0, 2 * Math.PI);
     canvas.fill();
     canvas.strokeStyle = '#f5c542';
     canvas.globalAlpha = 0.4;
     canvas.beginPath();
-    canvas.arc(sp.x, sp.y, Math.max(4, 9 * u / this.zoom), 0, 2 * Math.PI);
+    canvas.arc(sp.x, sp.y, Math.max(4, 9 * u) / this.zoom, 0, 2 * Math.PI);
     canvas.stroke();
     canvas.globalAlpha = 1.0;
-    const sfs = Math.max(5, Math.max(9, this.W / 100) / this.zoom);
+    const sfs = Math.max(5, Math.max(9, this.W / 100)) / this.zoom;
     canvas.font = sfs.toFixed(1) + 'px sans-serif';
     canvas.fillText('☀', sp.x + 6 * u / this.zoom, sp.y + sfs * 0.35);
   }

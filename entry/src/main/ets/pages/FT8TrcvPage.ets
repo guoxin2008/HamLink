@@ -144,6 +144,14 @@ export struct FT8TrcvPage {
   private rows: Uint8Array[] = [];
   private nextSlotMs: number = 0;
   private tickTimer: number = -1;
+  /** 麦克风是否走了 48kHz 回退（软件 4:1 降采样到 12kHz） */
+  private downsample48: boolean = false;
+  /** 本次启动已收到的音频回调次数（用于 12k 静默检测） */
+  private heardChunks: number = 0;
+  /** 本次启动时间（用于 12k 静默检测） */
+  private micStartedMs: number = 0;
+  /** 是否已做过 12k→48k 自动回退（每轮启动只回退一次） */
+  private micFallbackDone: boolean = false;
   private canvasCtx: CanvasRenderingContext2D =
     new CanvasRenderingContext2D(new RenderingContextSettings(true));
   private canvasReady: boolean = false;
@@ -248,23 +256,104 @@ export struct FT8TrcvPage {
         capturerFlags: 0
       }
     };
+    // 优先 12kHz 原生采集；部分设备不支持 12kHz 时回退 48kHz + 软件降采样
     try {
       this.capturer = await audio.createAudioCapturer(opts);
+      this.downsample48 = false;
+    } catch (_e12k) {
+      try {
+        const opts48 = this.micOptions48k();
+        this.capturer = await audio.createAudioCapturer(opts48);
+        this.downsample48 = true;
+      } catch (e48k) {
+        this.statusText = '麦克风启动失败: ' + (e48k as Error).message;
+        ft8RxStop();
+        return;
+      }
+    }
+    // 官方推荐顺序：先注册 readData 监听，再 start
+    this.capturer.on('readData', (buffer: ArrayBuffer) => {
+      this.onAudioData(buffer);
+    });
+    try {
       await this.capturer.start();
-    } catch (e) {
-      this.statusText = '麦克风启动失败: ' + (e as Error).message;
+    } catch (eStart) {
+      this.statusText = '麦克风启动失败: ' + (eStart as Error).message;
+      try {
+        this.capturer.off('readData');
+        await this.capturer.release();
+      } catch (_eRel) {
+        // 忽略释放错误
+      }
+      this.capturer = null;
       ft8RxStop();
       return;
     }
     this.running = true;
-    this.statusText = '监听中 · 麦克风';
+    this.micStartedMs = Date.now();
+    this.heardChunks = 0;
+    this.micFallbackDone = this.downsample48;
+    this.statusText = this.downsample48 ? '监听中 · 麦克风（48k↓12k）' : '监听中 · 麦克风';
     this.tickTimer = setInterval(() => {
       this.tick();
     }, 250);
-    this.capturer.on('readData', (buffer: ArrayBuffer) => {
-      this.onAudioData(buffer);
-    });
     this.tick();
+  }
+
+  /** 48kHz 单声道采集参数（12k 不可用时的回退） */
+  private micOptions48k(): audio.AudioCapturerOptions {
+    const opts: audio.AudioCapturerOptions = {
+      streamInfo: {
+        samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_48000,
+        channels: audio.AudioChannel.CHANNEL_1,
+        sampleFormat: audio.AudioSampleFormat.SAMPLE_FORMAT_S16LE,
+        encodingType: audio.AudioEncodingType.ENCODING_TYPE_RAW
+      },
+      capturerInfo: {
+        source: audio.SourceType.SOURCE_TYPE_MIC,
+        capturerFlags: 0
+      }
+    };
+    return opts;
+  }
+
+  /** 12k 采集 4 秒无任何回调时，重启为 48k + 降采样（应对"能创建但无数据流"的设备） */
+  private restartMicAt48k(): void {
+    if (this.capturer === null) {
+      return;
+    }
+    const old = this.capturer;
+    this.capturer = null;
+    old.off('readData');
+    old.stop().then(() => {
+      old.release().catch((_e: Error): void => {
+        // 忽略释放错误
+      });
+    }).catch((_e: Error): void => {
+      old.release().catch((_e2: Error): void => {
+        // 忽略释放错误
+      });
+    });
+    audio.createAudioCapturer(this.micOptions48k()).then((cap: audio.AudioCapturer) => {
+      if (!this.running) {
+        cap.release();
+        return;
+      }
+      this.capturer = cap;
+      this.downsample48 = true;
+      cap.on('readData', (buffer: ArrayBuffer) => {
+        this.onAudioData(buffer);
+      });
+      cap.start().then(() => {
+        this.heardChunks = 0;
+        this.micStartedMs = Date.now();
+        this.statusText = '监听中 · 麦克风（48k↓12k）';
+      }).catch((e: Error) => {
+        this.statusText = '麦克风启动失败: ' + e.message;
+      });
+    }).catch((e: Error) => {
+      this.statusText = '麦克风启动失败: ' + e.message;
+    });
   }
 
   private async stopTrcv(): Promise<void> {
@@ -307,6 +396,12 @@ export struct FT8TrcvPage {
     if (!this.running) {
       return;
     }
+    // 12kHz 采集 4 秒零回调 → 自动回退 48kHz + 降采样
+    if (this.audioSource === 0 && !this.downsample48 && !this.micFallbackDone &&
+      this.heardChunks === 0 && Date.now() - this.micStartedMs > 4000) {
+      this.micFallbackDone = true;
+      this.restartMicAt48k();
+    }
     const now = Date.now();
     const remain = this.nextSlotMs - now;
     this.countdown = Math.max(0, Math.ceil(remain / 1000));
@@ -321,7 +416,26 @@ export struct FT8TrcvPage {
     if (!this.running) {
       return;
     }
-    this.feedBytes(new Uint8Array(buf));
+    this.heardChunks++;
+    if (this.downsample48) {
+      this.feedBytes(this.downsample4(new Uint8Array(buf)));
+    } else {
+      this.feedBytes(new Uint8Array(buf));
+    }
+  }
+
+  /** 48kHz s16le → 12kHz：4:1 盒式平均降采样（自带低通效果） */
+  private downsample4(src: Uint8Array): Uint8Array {
+    const copy = src.slice();
+    const evenLen = copy.length - (copy.length % 2);
+    const samples = new Int16Array(copy.buffer, 0, Math.floor(evenLen / 2));
+    const outLen = Math.floor(samples.length / 4);
+    const out = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const b = i * 4;
+      out[i] = Math.round((samples[b] + samples[b + 1] + samples[b + 2] + samples[b + 3]) / 4);
+    }
+    return new Uint8Array(out.buffer);
   }
 
   /** WLAN 电台音频（12kHz 单声道 s16le） */
