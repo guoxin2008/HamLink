@@ -152,6 +152,16 @@ export struct FT8TrcvPage {
   private micStartedMs: number = 0;
   /** 是否已做过 12k→48k 自动回退（每轮启动只回退一次） */
   private micFallbackDone: boolean = false;
+  /** 原生解码缓冲是否已启动（对齐到 15s 时隙边界后才开始喂数据，采集本身立即开始） */
+  private feedReady: boolean = false;
+  /** 对齐时刻（epoch ms），到达后 ft8RxStart + 开始喂数据 */
+  private alignAtMs: number = 0;
+  /** 瀑布图颜色查找表（v>>2 → rgb 字符串，避免每帧数万次字符串拼接） */
+  private colorLUT: string[] = [];
+  /** 瀑布图上一次重绘时间（节流） */
+  private lastWfMs: number = 0;
+  /** 有新的瀑布数据待重绘（由 250ms tick 冲刷） */
+  private wfDirty: boolean = false;
   private canvasCtx: CanvasRenderingContext2D =
     new CanvasRenderingContext2D(new RenderingContextSettings(true));
   private canvasReady: boolean = false;
@@ -165,6 +175,11 @@ export struct FT8TrcvPage {
 
   aboutToAppear(): void {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    // 瀑布图颜色 LUT：64 级，避免绘制时反复拼 rgb() 字符串
+    this.colorLUT = [];
+    for (let i = 0; i < 64; i++) {
+      this.colorLUT.push(this.colorFor(i / 63));
+    }
     LocationService.getHomeCallsign(ctx).then((c: string) => {
       if (this.myCall === '' && c !== '') {
         this.myCall = c.toUpperCase();
@@ -222,21 +237,21 @@ export struct FT8TrcvPage {
         return;
       }
     }
-    ft8RxStart();
     this.rows = [];
     this.messages = [];
     this.pendingBytes = new Uint8Array(0);
-    this.statusText = '对齐时隙…';
     const nowMs = Date.now();
     this.nextSlotMs = Math.floor(nowMs / SLOT_MS) * SLOT_MS + SLOT_MS;
-    await this.sleep(this.nextSlotMs - nowMs + 200);
+    // 立即开麦/接流（电平与瀑布立即可见）；原生解码缓冲在时隙边界才启动，保证解码对齐
+    this.alignAtMs = this.nextSlotMs;
+    this.feedReady = false;
+    this.statusText = '监听中 · 对齐时隙…';
 
     if (this.audioSource === 1) {
       this.mgr.onAudio((pcm: Int16Array) => {
         this.onRadioPcm(pcm);
       });
       this.running = true;
-      this.statusText = '监听中 · 电台音频';
       this.tickTimer = setInterval(() => {
         this.tick();
       }, 250);
@@ -293,7 +308,7 @@ export struct FT8TrcvPage {
     this.micStartedMs = Date.now();
     this.heardChunks = 0;
     this.micFallbackDone = this.downsample48;
-    this.statusText = this.downsample48 ? '监听中 · 麦克风（48k↓12k）' : '监听中 · 麦克风';
+    this.statusText = '监听中 · 对齐时隙…';
     this.tickTimer = setInterval(() => {
       this.tick();
     }, 250);
@@ -378,6 +393,8 @@ export struct FT8TrcvPage {
     }
     this.txPlaying = false;
     this.pendingBytes = new Uint8Array(0);
+    this.feedReady = false;
+    this.wfDirty = false;
     if (this.capturer !== null) {
       try {
         this.capturer.off('readData');
@@ -408,6 +425,15 @@ export struct FT8TrcvPage {
     this.slotProgress = Math.max(0, Math.min(1, 1 - remain / SLOT_MS));
     const d = new Date();
     this.utcText = pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds());
+    if (!this.feedReady) {
+      this.statusText = `监听中 · 对齐时隙 ${this.countdown}s`;
+    }
+    // 瀑布图节流冲刷（音频回调里只标 dirty，这里统一重绘，避免卡 UI）
+    if (this.wfDirty) {
+      this.wfDirty = false;
+      this.lastWfMs = now;
+      this.drawWaterfall();
+    }
   }
 
   // ==================== 音频采集 → 时隙调度 ====================
@@ -418,10 +444,16 @@ export struct FT8TrcvPage {
     }
     this.heardChunks++;
     if (this.downsample48) {
-      this.feedBytes(this.downsample4(new Uint8Array(buf)));
+      this.pushAudio(this.downsample4(new Uint8Array(buf)));
     } else {
-      this.feedBytes(new Uint8Array(buf));
+      this.pushAudio(new Uint8Array(buf));
     }
+  }
+
+  /** 统一入口：电平计算 + 缓存桥接（对齐前也保持电平表活跃） */
+  private pushAudio(bytes: Uint8Array): void {
+    this.calcAudioLevel(bytes);
+    this.feedBytes(bytes);
   }
 
   /** 48kHz s16le → 12kHz：4:1 盒式平均降采样（自带低通效果） */
@@ -449,10 +481,22 @@ export struct FT8TrcvPage {
       bytes[i * 2] = v & 0xFF;
       bytes[i * 2 + 1] = (v >> 8) & 0xFF;
     }
-    this.feedBytes(bytes);
+    this.pushAudio(bytes);
   }
 
   private feedBytes(incoming: Uint8Array): void {
+    if (!this.feedReady) {
+      if (Date.now() < this.alignAtMs) {
+        return;
+      }
+      // 到达时隙边界：此时才启动原生缓冲并丢弃对齐前的样本，保证解码窗口对齐
+      ft8RxStart();
+      this.pendingBytes = new Uint8Array(0);
+      this.rows = [];
+      this.feedReady = true;
+      this.statusText = this.audioSource === 1 ? '监听中 · 电台音频'
+        : (this.downsample48 ? '监听中 · 麦克风（48k↓12k）' : '监听中 · 麦克风');
+    }
     const merged = new Uint8Array(this.pendingBytes.length + incoming.length);
     merged.set(this.pendingBytes);
     merged.set(incoming, this.pendingBytes.length);
@@ -465,14 +509,14 @@ export struct FT8TrcvPage {
   }
 
   private processChunk(chunk: ArrayBuffer): void {
-    this.calcAudioLevel(chunk);
     const row = ft8RxProcess(chunk);
     if (row !== null) {
       this.rows.push(new Uint8Array(row));
       if (this.rows.length > ROWS) {
         this.rows.shift();
       }
-      this.drawWaterfall();
+      // 只标记脏位，重绘由 250ms tick 节流完成（避免每块音频都全量重绘）
+      this.wfDirty = true;
     }
     if (Date.now() >= this.nextSlotMs) {
       this.onSlotBoundary();
@@ -864,14 +908,19 @@ export struct FT8TrcvPage {
 
   // ==================== 电平 / 瀑布图 ====================
 
-  private calcAudioLevel(buf: ArrayBuffer): void {
-    const samples = new Int16Array(buf);
+  private calcAudioLevel(bytes: Uint8Array): void {
+    const evenLen = bytes.length - (bytes.length % 2);
+    const n = Math.floor(evenLen / 2);
+    if (n <= 0) {
+      return;
+    }
+    const samples = new Int16Array(bytes.buffer, bytes.byteOffset, n);
     let sumSq = 0;
-    for (let i = 0; i < samples.length; i++) {
+    for (let i = 0; i < n; i++) {
       const s = samples[i];
       sumSq += s * s;
     }
-    const rms = Math.sqrt(sumSq / samples.length);
+    const rms = Math.sqrt(sumSq / n);
     let db = -60;
     if (rms > 0) {
       db = 20 * Math.log10(rms / 32767);
@@ -951,16 +1000,22 @@ export struct FT8TrcvPage {
     const rowH = Math.max(1, Math.floor(h / ROWS));
     const nRows = Math.min(this.rows.length, Math.floor(h / rowH));
     const colW = w / numBins;
+    // 横向 2:1 降采样 + 64 级颜色 LUT：把每帧数万次 fillRect/字符串拼接降到 1/4
+    const step = numBins >= 300 ? 2 : 1;
     for (let r = 0; r < nRows; r++) {
       const row = this.rows[this.rows.length - nRows + r];
       const y = h - (r + 1) * rowH;
-      for (let c = 0; c < numBins; c++) {
-        const v = row[c] / 255;
-        if (v < 0.08) {
+      for (let c = 0; c < numBins; c += step) {
+        let maxV = row[c];
+        if (step > 1 && c + 1 < numBins && row[c + 1] > maxV) {
+          maxV = row[c + 1];
+        }
+        const qi = maxV >> 2;
+        if (qi <= 5) {
           continue;
         }
-        ctx.fillStyle = this.colorFor(v);
-        ctx.fillRect(c * colW, y, colW + 0.5, rowH);
+        ctx.fillStyle = this.colorLUT[qi];
+        ctx.fillRect(c * colW, y, colW * step + 0.5, rowH);
       }
     }
     // 频率网格
@@ -1150,6 +1205,15 @@ export struct FT8TrcvPage {
         .height(3)
         .color(this.txPlaying ? C_RED : C_ACCENT)
         .backgroundColor(C_LINE)
+
+      // 运行状态一行直显（此前状态文本未渲染，启动后看起来"没反应"）
+      Text(this.statusText)
+        .fontSize(10)
+        .fontColor(this.running ? C_ACCENT : C_SUB)
+        .fontFamily('monospace')
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 4 })
+        .textAlign(TextAlign.Start)
 
       // ===== 瀑布图 =====
       Column({ space: 4 }) {
