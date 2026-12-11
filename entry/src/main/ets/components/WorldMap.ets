@@ -1142,11 +1142,8 @@ export struct WorldMapCanvas {
         this.redraw();
       })
       .onVisibleAreaChange([0.0, 1.0], (visible: boolean, _ratio: number) => {
+        // 仅记录可见性用于定时器节流；不在滚动进出视口时触发重绘（避免滚动卡顿）
         this.isVisible = visible;
-        if (visible) {
-          // 回到前台时立即补一次重绘（晨昏线可能已移动）
-          this.redraw();
-        }
       })
       .gesture(GestureGroup(GestureMode.Exclusive,
         PinchGesture({ fingers: 2 })

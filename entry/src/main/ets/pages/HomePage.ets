@@ -29,8 +29,6 @@ interface FeatureGroup {
 @Component
 export struct HomePage {
   @Consume('index') stack: NavPathStack;
-  @State utcTime: string = '';
-  @State utcDate: string = '';
   @State qsos: QsoFull[] = [];
   @State homeLat: number = 0;
   @State homeLon: number = 0;
@@ -41,7 +39,6 @@ export struct HomePage {
   @State appVersion: string = '';
   /** 跟随 AppStorage('app_lang')，语言切换时重建分组标签 */
   @StorageProp('app_lang') @Watch('onLangChanged') appLang: string = 'zh';
-  private timerId: number = -1;
 
   /** 按当前语言构建功能分组 */
   private buildGroups(): void {
@@ -120,26 +117,9 @@ export struct HomePage {
     this.buildGroups();
     this.appVersion = 'v' + bundleManager.getBundleInfoForSelfSync(
       bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName;
-    this.updateClock();
-    this.timerId = setInterval(() => {
-      this.updateClock();
-    }, 1000);
     this.loadMapData();
     // 静默刷新空间天气：缓存供桌面卡片读取，K ≥ 5 地磁暴时本地通知（6 小时节流）
     SpaceWeatherService.refreshSolarData(this.getUIContext().getHostContext() as common.UIAbilityContext);
-  }
-
-  aboutToDisappear(): void {
-    if (this.timerId >= 0) {
-      clearInterval(this.timerId);
-      this.timerId = -1;
-    }
-  }
-
-  private updateClock(): void {
-    const now = new Date();
-    this.utcTime = UtcClock.formatUtc(now);
-    this.utcDate = UtcClock.formatUtcDate(now);
   }
 
   private async loadMapData(): Promise<void> {
@@ -187,18 +167,7 @@ export struct HomePage {
 
           Blank()
 
-          Column({ space: 2 }) {
-            Text('UTC ' + this.utcDate)
-              .fontSize(10)
-              .fontColor($r('app.color.text_tertiary'))
-              .fontFamily('monospace')
-            Text(this.utcTime)
-              .fontSize(18)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_primary'))
-              .fontFamily('monospace')
-          }
-          .alignItems(HorizontalAlign.End)
+          HomeUtcClock()
         }
         .width('100%')
         .margin({ bottom: 14 })
@@ -236,7 +205,6 @@ export struct HomePage {
           })
             .width('100%')
             .borderRadius(10)
-            .clip(true)
 
           Text(I18n.t('map.attribution'))
             .fontSize(9)
@@ -313,6 +281,49 @@ export struct HomePage {
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
     .align(Alignment.TopStart)
-    .edgeEffect(EdgeEffect.Spring)
+    .edgeEffect(EdgeEffect.None)
+  }
+}
+
+/** 顶部 UTC 时钟（独立组件：每秒刷新只重建自身两行文本，不牵连首页整页） */
+@Component
+struct HomeUtcClock {
+  @State utcTime: string = '';
+  @State utcDate: string = '';
+  private timerId: number = -1;
+
+  aboutToAppear(): void {
+    this.updateClock();
+    this.timerId = setInterval(() => {
+      this.updateClock();
+    }, 1000);
+  }
+
+  aboutToDisappear(): void {
+    if (this.timerId >= 0) {
+      clearInterval(this.timerId);
+      this.timerId = -1;
+    }
+  }
+
+  private updateClock(): void {
+    const now = new Date();
+    this.utcTime = UtcClock.formatUtc(now);
+    this.utcDate = UtcClock.formatUtcDate(now);
+  }
+
+  build() {
+    Column({ space: 2 }) {
+      Text('UTC ' + this.utcDate)
+        .fontSize(10)
+        .fontColor($r('app.color.text_tertiary'))
+        .fontFamily('monospace')
+      Text(this.utcTime)
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+        .fontFamily('monospace')
+    }
+    .alignItems(HorizontalAlign.End)
   }
 }
