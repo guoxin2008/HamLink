@@ -1,13 +1,7 @@
 /**
- * FT8 收发一体（对齐 ft8cn 使用形态）
- * 单页同时完成：麦克风采集 → 瀑布图 → 15 秒时隙解码 → 自动应答状态机 →
- * 时隙对齐发射（可选 CAT PTT）→ QSO 完成自动入日志
- *
- * 时隙调度（壁钟对齐，无累计漂移）：
- *   时隙边界到达 → 解码上一时隙 → 状态机推进 → 决定本时隙发射报文 → 立即播放
- * 自动序列状态机：
- *   主叫: CQ → 收到应答 → 发报告 → 收 R+报告(入日志) → 发 RR73 → 收 73 → 结束
- *   应答: 发 GRID → 收报告 → 发 R+报告 → 收 RR73(入日志) → 发 73 → 结束
+ * FT8 收发一体 — TX5DR 风格现代化界面
+ * 单页完成：音频采集（麦克风 / ICOM WLAN）→ 瀑布图 → 15 秒时隙解码 →
+ * 自动应答状态机 → 时隙对齐发射（可选 CAT PTT）→ QSO 完成自动入日志
  *
  * ⚠️ 合规提醒：实际发射需持有有效业余电台执照并遵守当地法规。
  */
@@ -37,6 +31,11 @@ interface Ft8Band {
   freq: number;
 }
 
+interface Ft8AudioOption {
+  value: number;
+  label: string;
+}
+
 const FT8_BANDS: Ft8Band[] = [
   { label: '160m', freq: 1.84 },
   { label: '80m', freq: 3.573 },
@@ -49,6 +48,11 @@ const FT8_BANDS: Ft8Band[] = [
   { label: '10m', freq: 28.074 },
   { label: '6m', freq: 50.313 },
   { label: '2m', freq: 144.174 }
+];
+
+const AUDIO_OPTIONS: Ft8AudioOption[] = [
+  { value: 0, label: '麦克风' },
+  { value: 1, label: '电台 WLAN' }
 ];
 
 const QS_IDLE = 'idle';
@@ -66,6 +70,18 @@ const ROWS: number = 93;
 const WF_FMIN: number = 200;
 const WF_FMAX: number = 3000;
 
+const C_BG = '#0a0f16';
+const C_CARD = '#121b26';
+const C_CARD2 = '#1a2634';
+const C_LINE = '#233246';
+const C_TEXT = '#e8eef6';
+const C_SUB = '#8ea3ba';
+const C_ACCENT = '#22d3ee';
+const C_GREEN = '#34d399';
+const C_RED = '#f87171';
+const C_AMBER = '#fbbf24';
+const C_PURPLE = '#a78bfa';
+
 /** FT8 信号报告格式化：钳位到 [-30,+30]，输出 +05/-15 形式 */
 function fmtReport(snr: number): string {
   let v = Math.round(snr);
@@ -80,11 +96,17 @@ function fmtReport(snr: number): string {
   return sign + (abs < 10 ? '0' + abs.toString() : abs.toString());
 }
 
+function pad2(n: number): string {
+  return n < 10 ? '0' + n.toString() : n.toString();
+}
+
 @Component
 export struct FT8TrcvPage {
   @State running: boolean = false;
   @State statusText: string = '待启动';
   @State countdown: number = 0;
+  @State slotProgress: number = 0;
+  @State utcText: string = '--:--:--';
   @State messages: RxMessage[] = [];
   @State savedIds: Set<string> = new Set();
   @State audioLevel: number = -60;
@@ -94,6 +116,7 @@ export struct FT8TrcvPage {
   @State txEnabled: boolean = false;
   @State useCat: boolean = false;
   @State radioConnected: boolean = false;
+  @State audioSource: number = 0;
   @State myCall: string = '';
   @State myGrid: string = '';
   @State manualMsg: string = '';
@@ -108,6 +131,9 @@ export struct FT8TrcvPage {
   @State lastTxMsg: string = '';
   @State cqCount: number = 0;
   @State retryCount: number = 0;
+  @State onlyCq: boolean = false;
+  @State showSetup: boolean = true;
+
   private peakDecay: number = 0;
   private player: Ft8Player = new Ft8Player();
   private mgr: RadioManager = new RadioManager();
@@ -167,10 +193,17 @@ export struct FT8TrcvPage {
     if (this.running) {
       return;
     }
-    const ok = await this.requestMicPermission();
-    if (!ok) {
-      this.statusText = '未获得麦克风权限';
-      return;
+    this.radioConnected = this.mgr.isConnected();
+    if (this.audioSource === 1 && !this.radioConnected) {
+      this.toast('电台未连接，已切换为麦克风');
+      this.audioSource = 0;
+    }
+    if (this.audioSource === 0) {
+      const ok = await this.requestMicPermission();
+      if (!ok) {
+        this.statusText = '未获得麦克风权限';
+        return;
+      }
     }
     ft8RxStart();
     this.rows = [];
@@ -180,6 +213,20 @@ export struct FT8TrcvPage {
     const nowMs = Date.now();
     this.nextSlotMs = Math.floor(nowMs / SLOT_MS) * SLOT_MS + SLOT_MS;
     await this.sleep(this.nextSlotMs - nowMs + 200);
+
+    if (this.audioSource === 1) {
+      this.mgr.onAudio((pcm: Int16Array) => {
+        this.onRadioPcm(pcm);
+      });
+      this.running = true;
+      this.statusText = '监听中 · 电台音频';
+      this.tickTimer = setInterval(() => {
+        this.tick();
+      }, 250);
+      this.tick();
+      return;
+    }
+
     const opts: audio.AudioCapturerOptions = {
       streamInfo: {
         samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_12000,
@@ -201,17 +248,19 @@ export struct FT8TrcvPage {
       return;
     }
     this.running = true;
-    this.statusText = '监听中';
+    this.statusText = '监听中 · 麦克风';
     this.tickTimer = setInterval(() => {
       this.tick();
     }, 250);
     this.capturer.on('readData', (buffer: ArrayBuffer) => {
       this.onAudioData(buffer);
     });
+    this.tick();
   }
 
   private async stopTrcv(): Promise<void> {
     this.running = false;
+    this.slotProgress = 0;
     if (this.tickTimer >= 0) {
       clearInterval(this.tickTimer);
       this.tickTimer = -1;
@@ -249,7 +298,12 @@ export struct FT8TrcvPage {
     if (!this.running) {
       return;
     }
-    this.countdown = Math.max(0, Math.ceil((this.nextSlotMs - Date.now()) / 1000));
+    const now = Date.now();
+    const remain = this.nextSlotMs - now;
+    this.countdown = Math.max(0, Math.ceil(remain / 1000));
+    this.slotProgress = Math.max(0, Math.min(1, 1 - remain / SLOT_MS));
+    const d = new Date();
+    this.utcText = pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds());
   }
 
   // ==================== 音频采集 → 时隙调度 ====================
@@ -258,7 +312,24 @@ export struct FT8TrcvPage {
     if (!this.running) {
       return;
     }
-    const incoming = new Uint8Array(buf);
+    this.feedBytes(new Uint8Array(buf));
+  }
+
+  /** WLAN 电台音频（12kHz 单声道 s16le） */
+  private onRadioPcm(pcm: Int16Array): void {
+    if (!this.running) {
+      return;
+    }
+    const bytes = new Uint8Array(pcm.length * 2);
+    for (let i = 0; i < pcm.length; i++) {
+      const v = pcm[i] & 0xFFFF;
+      bytes[i * 2] = v & 0xFF;
+      bytes[i * 2 + 1] = (v >> 8) & 0xFF;
+    }
+    this.feedBytes(bytes);
+  }
+
+  private feedBytes(incoming: Uint8Array): void {
     const merged = new Uint8Array(this.pendingBytes.length + incoming.length);
     merged.set(this.pendingBytes);
     merged.set(incoming, this.pendingBytes.length);
@@ -307,8 +378,8 @@ export struct FT8TrcvPage {
         out.push(m);
         this.messages.unshift(m);
       }
-      if (this.messages.length > 60) {
-        this.messages = this.messages.slice(0, 60);
+      if (this.messages.length > 120) {
+        this.messages = this.messages.slice(0, 120);
       }
     } catch (e) {
       // JSON 异常忽略
@@ -700,36 +771,43 @@ export struct FT8TrcvPage {
     }
   }
 
-  private calcLevelWidth(): string {
+  private levelWidth(): string {
     const pct = (this.audioLevel + 60) / 60 * 100;
     return Math.max(0, Math.min(100, pct)).toFixed(0) + '%';
   }
 
-  private calcLevelColor(): ResourceColor {
+  private levelColor(): string {
     if (this.audioLevel > -10) {
-      return $r('app.color.danger');
+      return C_RED;
     }
     if (this.audioLevel > -25) {
-      return $r('app.color.warning');
+      return C_AMBER;
     }
     if (this.audioLevel > -40) {
-      return $r('app.color.success');
+      return C_GREEN;
     }
-    return $r('app.color.accent_light2');
+    return '#2563eb';
   }
 
   private colorFor(v: number): string {
     let r: number = 0;
     let g: number = 0;
     let b: number = 0;
-    if (v < 0.5) {
-      b = 255;
-      g = Math.round(v * 2 * 200);
+    if (v < 0.33) {
+      const t = v / 0.33;
+      r = Math.round(10 + 20 * t);
+      g = Math.round(30 + 170 * t);
+      b = Math.round(90 + 130 * t);
+    } else if (v < 0.66) {
+      const t = (v - 0.33) / 0.33;
+      r = Math.round(30 + 220 * t);
+      g = Math.round(200 + 40 * t);
+      b = Math.round(220 - 180 * t);
     } else {
-      const t = (v - 0.5) * 2;
-      r = Math.round(255 * t + 80 * (1 - t));
-      g = Math.round(200 + 20 * t);
-      b = Math.round(120 * (1 - t));
+      const t = (v - 0.66) / 0.34;
+      r = Math.round(250 + 5 * t);
+      g = Math.round(240 - 140 * t);
+      b = Math.round(40 + 20 * t);
     }
     return `rgb(${r.toString()},${g.toString()},${b.toString()})`;
   }
@@ -744,7 +822,7 @@ export struct FT8TrcvPage {
     if (w <= 0 || h <= 0) {
       return;
     }
-    ctx.fillStyle = '#000000';
+    ctx.fillStyle = '#05080c';
     ctx.fillRect(0, 0, w, h);
     const numBins = this.rows.length > 0 ? this.rows[0].length : 449;
     const rowH = Math.max(1, Math.floor(h / ROWS));
@@ -755,24 +833,48 @@ export struct FT8TrcvPage {
       const y = h - (r + 1) * rowH;
       for (let c = 0; c < numBins; c++) {
         const v = row[c] / 255;
-        if (v < 0.1) {
+        if (v < 0.08) {
           continue;
         }
         ctx.fillStyle = this.colorFor(v);
         ctx.fillRect(c * colW, y, colW + 0.5, rowH);
       }
     }
-    // 发射频标线
+    // 频率网格
+    ctx.fillStyle = 'rgba(120,160,200,0.18)';
+    ctx.font = '9px sans-serif';
+    for (let f = 500; f < WF_FMAX; f += 500) {
+      const x = (f - WF_FMIN) / (WF_FMAX - WF_FMIN) * w;
+      ctx.fillRect(x, 0, 1, h);
+      ctx.fillStyle = 'rgba(170,195,220,0.65)';
+      ctx.fillText(`${f}`, x + 2, h - 3);
+      ctx.fillStyle = 'rgba(120,160,200,0.18)';
+    }
+    // 本时隙 CQ 解码标记
+    for (let i = 0; i < this.messages.length && i < 12; i++) {
+      const m = this.messages[i];
+      if (m.parsed !== null && (m.parsed.type === 'cq' || m.parsed.type === 'cq_dx') &&
+        m.freq >= WF_FMIN && m.freq <= WF_FMAX) {
+        const x = (m.freq - WF_FMIN) / (WF_FMAX - WF_FMIN) * w;
+        ctx.fillStyle = 'rgba(34,211,238,0.9)';
+        ctx.fillRect(x - 1, 0, 2, 10);
+        ctx.fillText('CQ', x + 2, 10);
+      }
+    }
+    // 发射频标
     const txX = (this.txTone - WF_FMIN) / (WF_FMAX - WF_FMIN) * w;
-    ctx.fillStyle = 'rgba(255,80,80,0.85)';
+    ctx.fillStyle = 'rgba(248,113,113,0.85)';
     ctx.fillRect(txX - 1, 0, 2, h);
-    ctx.fillStyle = 'rgba(255,120,120,0.9)';
-    ctx.fillRect(txX - 8, 0, 16, 8);
+    ctx.fillStyle = 'rgba(248,113,113,0.95)';
+    ctx.fillRect(txX - 9, 0, 18, 9);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '8px sans-serif';
+    ctx.fillText('TX', txX - 6, 8);
   }
 
   private distText(grid: string): string {
     const dist = Ft8MessageParser.calcDistance(grid, this.myGrid);
-    return `📏 ${dist.dist} km ${dist.bearingText}`;
+    return `${dist.dist}km ${dist.bearingText}`;
   }
 
   private qsoStateLabel(): string {
@@ -780,16 +882,16 @@ export struct FT8TrcvPage {
       return `CQ 呼叫（第 ${this.cqCount} 轮）`;
     }
     if (this.qsoState === QS_ANS) {
-      return `已应答，等 ${this.dxCall} 信号报告`;
+      return `已应答，等 ${this.dxCall} 报告`;
     }
     if (this.qsoState === QS_REP) {
-      return `已发报告 ${this.myReport}，等 R+报告`;
+      return `已发 ${this.myReport}，等 R+报告`;
     }
     if (this.qsoState === QS_RREP) {
       return `已发 R${this.myReport}，等 RR73`;
     }
     if (this.qsoState === QS_RR73) {
-      return '已发 RR73，等对方 73';
+      return '已发 RR73，等 73';
     }
     if (this.qsoState === QS_73) {
       return '发送 73 中';
@@ -806,16 +908,108 @@ export struct FT8TrcvPage {
     return opts;
   }
 
+  private visibleMessages(): RxMessage[] {
+    if (!this.onlyCq) {
+      return this.messages;
+    }
+    const out: RxMessage[] = [];
+    const me = this.myCall.toUpperCase();
+    for (const m of this.messages) {
+      if (m.parsed === null) {
+        continue;
+      }
+      if (m.parsed.type === 'cq' || m.parsed.type === 'cq_dx' ||
+        (me !== '' && m.parsed.myCall === me)) {
+        out.push(m);
+      }
+    }
+    return out;
+  }
+
+  private typeColor(type: string): string {
+    if (type === 'cq') {
+      return C_GREEN;
+    }
+    if (type === 'cq_dx') {
+      return C_RED;
+    }
+    if (type === 'call') {
+      return C_ACCENT;
+    }
+    if (type === 'report' || type === 'r_report') {
+      return C_AMBER;
+    }
+    if (type === 'rr73' || type === 'signoff') {
+      return C_PURPLE;
+    }
+    return C_SUB;
+  }
+
+  @Builder
+  private badge(text: string, color: string, width: number) {
+    Text(text)
+      .fontSize(9)
+      .fontColor('#08121b')
+      .fontWeight(FontWeight.Bold)
+      .backgroundColor(color)
+      .borderRadius(4)
+      .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+      .width(width)
+      .textAlign(TextAlign.Center)
+  }
+
   // ==================== UI ====================
 
   build() {
-    Column({ space: 8 }) {
-      // 顶部：启停 + 状态 + 倒计时
+    Column({ space: 0 }) {
+      // ===== 顶部状态条 =====
       Row({ space: 8 }) {
+        Text(this.txPlaying ? 'TX' : (this.running ? 'RX' : '—'))
+          .fontSize(11)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#08121b')
+          .backgroundColor(this.txPlaying ? C_RED : (this.running ? C_GREEN : C_SUB))
+          .borderRadius(6)
+          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+          .width(40)
+          .textAlign(TextAlign.Center)
+
+        Select(this.bandOptions())
+          .selected(this.bandIdx)
+          .value(FT8_BANDS[this.bandIdx].label)
+          .fontColor(C_TEXT)
+          .backgroundColor(C_CARD2)
+          .height(30)
+          .onSelect((index: number) => {
+            if (index >= 0 && index < FT8_BANDS.length) {
+              this.bandIdx = index;
+            }
+          })
+
+        Text(`${FT8_BANDS[this.bandIdx].freq}`)
+          .fontSize(12)
+          .fontColor(C_SUB)
+          .fontFamily('monospace')
+
+        Blank()
+
+        Column({ space: 1 }) {
+          Text(this.utcText)
+            .fontSize(12)
+            .fontColor(C_TEXT)
+            .fontFamily('monospace')
+          Text(this.running ? `${this.countdown}s` : '--')
+            .fontSize(10)
+            .fontColor(C_ACCENT)
+            .fontFamily('monospace')
+        }
+        .alignItems(HorizontalAlign.End)
+
         Button(this.running ? '停止' : '启动')
-          .fontSize(13)
-          .height(34)
-          .backgroundColor(this.running ? $r('app.color.danger') : $r('app.color.success'))
+          .fontSize(12)
+          .height(32)
+          .backgroundColor(this.running ? C_RED : C_GREEN)
+          .fontColor('#08121b')
           .onClick(() => {
             if (this.running) {
               this.stopTrcv();
@@ -823,212 +1017,225 @@ export struct FT8TrcvPage {
               this.startTrcv();
             }
           })
-        Column({ space: 2 }) {
-          Text(this.statusText)
-            .fontSize(12)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(2)
-          if (this.txPlaying) {
-            Text(`发射中: ${this.lastTxMsg}`)
-              .fontSize(11)
-              .fontColor($r('app.color.danger'))
-              .maxLines(1)
-          }
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-        Text(this.running ? `⏱ ${this.countdown}s` : '⏱ --')
-          .fontSize(13)
-          .fontColor($r('app.color.accent'))
-          .width(56)
-          .textAlign(TextAlign.RIGHT)
       }
       .width('100%')
+      .padding({ left: 12, right: 12, top: 10, bottom: 8 })
 
-      // 波段 + 音调
-      Row({ space: 8 }) {
-        Select(this.bandOptions())
-          .selected(this.bandIdx)
-          .value(FT8_BANDS[this.bandIdx].label)
-          .fontColor($r('app.color.text_primary'))
-          .font({ size: 12 })
-          .height(32)
-          .onSelect((index: number) => {
-            if (index >= 0 && index < FT8_BANDS.length) {
-              this.bandIdx = index;
-            }
+      // 时隙进度
+      Progress({ value: this.slotProgress * 100, total: 100, type: ProgressType.Linear })
+        .width('100%')
+        .height(3)
+        .color(this.txPlaying ? C_RED : C_ACCENT)
+        .backgroundColor(C_LINE)
+
+      // ===== 瀑布图 =====
+      Column({ space: 4 }) {
+        Canvas(this.canvasCtx)
+          .width('100%')
+          .height(168)
+          .backgroundColor('#05080c')
+          .borderRadius(10)
+          .onReady(() => {
+            this.canvasReady = true;
+            this.drawWaterfall();
           })
-        Text(`${FT8_BANDS[this.bandIdx].freq} MHz`)
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
-        Blank()
-        Text(`音调 ${this.txTone}Hz`)
-          .fontSize(11)
-          .fontColor($r('app.color.warning'))
-      }
-      .width('100%')
+          .onClick((event: ClickEvent) => {
+            const w = this.canvasCtx.width;
+            if (w <= 0) {
+              return;
+            }
+            let f = WF_FMIN + (WF_FMAX - WF_FMIN) * event.x / w;
+            f = Math.round(f / 10) * 10;
+            if (f < 300) {
+              f = 300;
+            }
+            if (f > 2500) {
+              f = 2500;
+            }
+            this.txTone = f;
+            this.drawWaterfall();
+          })
 
-      // 瀑布图（点击可设置发射音调，红线为发射频标）
-      Canvas(this.canvasCtx)
-        .width('100%')
-        .height(160)
-        .backgroundColor('#000000')
-        .borderRadius(8)
-        .onReady(() => {
-          this.canvasReady = true;
-          this.drawWaterfall();
-        })
-        .onClick((event: ClickEvent) => {
-          const w = this.canvasCtx.width;
-          if (w <= 0) {
-            return;
+        Row({ space: 8 }) {
+          Text('电平')
+            .fontSize(9).fontColor(C_SUB).width(24)
+          Stack({ alignContent: Alignment.Start }) {
+            Column().width('100%').height(6).backgroundColor(C_CARD2).borderRadius(3)
+            Column().width(this.levelWidth()).height(6).backgroundColor(this.levelColor()).borderRadius(3)
           }
-          let f = WF_FMIN + (WF_FMAX - WF_FMIN) * event.x / w;
-          f = Math.round(f / 10) * 10;
-          if (f < 300) {
-            f = 300;
-          }
-          if (f > 2500) {
-            f = 2500;
-          }
-          this.txTone = f;
-          this.drawWaterfall();
-        })
-
-      // 电平条
-      Row({ space: 6 }) {
-        Text('电平').fontSize(10).fontColor($r('app.color.text_secondary')).width(26)
-        Stack({ alignContent: Alignment.Start }) {
-          Column()
-            .width('100%')
-            .height(10)
-            .backgroundColor($r('app.color.fill_bg'))
-            .borderRadius(2)
-          Column()
-            .width(this.calcLevelWidth())
-            .height(10)
-            .backgroundColor(this.calcLevelColor())
-            .borderRadius(2)
+          .layoutWeight(1).height(6)
+          Text(`${this.audioLevel.toFixed(0)}dB`)
+            .fontSize(9).fontColor(C_SUB).fontFamily('monospace').width(40)
+            .textAlign(TextAlign.RIGHT)
+          Text(`TX ${this.txTone}Hz`)
+            .fontSize(9).fontColor(C_AMBER).fontFamily('monospace')
         }
-        .layoutWeight(1)
-        .height(10)
-        Text(`${this.audioLevel.toFixed(0)}dB`)
-          .fontSize(10)
-          .fontColor($r('app.color.text_primary'))
-          .width(42)
-          .textAlign(TextAlign.RIGHT)
+        .width('100%')
       }
       .width('100%')
+      .padding({ left: 12, right: 12, top: 8 })
 
-      // 解码列表
-      Text(`解码 ${this.messages.length} 条 · 点 CQ 行「应答」自动序列 · 「存」入日志`)
-        .fontSize(11)
-        .fontColor($r('app.color.text_secondary'))
-        .width('100%')
+      // ===== 解码列表头 =====
+      Row({ space: 8 }) {
+        Text(`解码 ${this.messages.length}`)
+          .fontSize(11).fontColor(C_SUB)
+        Text('点击瀑布图设置发射音调')
+          .fontSize(9).fontColor('#5c7189')
+        Blank()
+        Text(this.onlyCq ? '仅 CQ' : '全部')
+          .fontSize(10)
+          .fontColor(this.onlyCq ? C_ACCENT : C_SUB)
+          .backgroundColor(this.onlyCq ? '#133040' : C_CARD2)
+          .borderRadius(8)
+          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+          .onClick(() => { this.onlyCq = !this.onlyCq; })
+        Text('清空')
+          .fontSize(10).fontColor(C_SUB)
+          .padding({ left: 6, right: 6, top: 3, bottom: 3 })
+          .onClick(() => { this.messages = []; })
+      }
+      .width('100%')
+      .padding({ left: 12, right: 12, top: 10, bottom: 6 })
 
+      // ===== 解码列表 =====
       List({ space: 4 }) {
-        ForEach(this.messages, (m: RxMessage) => {
+        ForEach(this.visibleMessages(), (m: RxMessage, idx: number) => {
           ListItem() {
-            Column() {
+            Column({ space: 2 }) {
               Row({ space: 6 }) {
                 if (m.parsed !== null) {
-                  Text(Ft8MessageParser.typeLabel(m.parsed.type))
-                    .fontSize(9)
-                    .fontColor('#ffffff')
-                    .backgroundColor(Ft8MessageParser.typeColor(m.parsed.type))
-                    .borderRadius(4)
-                    .padding({ left: 4, right: 4, top: 1, bottom: 1 })
-                    .width(36)
-                    .textAlign(TextAlign.Center)
+                  this.badge(Ft8MessageParser.typeLabel(m.parsed.type).substring(0, 4),
+                    this.typeColor(m.parsed.type), 38)
                 }
                 Text(m.time)
-                  .fontSize(10)
-                  .fontColor($r('app.color.text_secondary'))
-                  .width(44)
+                  .fontSize(10).fontColor(C_SUB).fontFamily('monospace').width(48)
                 Text(`${m.snr >= 0 ? '+' : ''}${m.snr.toString()}`)
                   .fontSize(10)
-                  .fontColor($r('app.color.success'))
-                  .width(30)
+                  .fontColor(m.snr >= -6 ? C_GREEN : (m.snr >= -15 ? C_AMBER : C_SUB))
+                  .fontFamily('monospace')
+                  .width(28)
                 Text(m.msg)
                   .fontSize(12)
                   .fontColor(m.parsed !== null && m.parsed.myCall === this.myCall && this.myCall !== '' ?
-                    $r('app.color.warning') : $r('app.color.text_primary'))
+                    C_AMBER : C_TEXT)
                   .fontWeight(m.parsed !== null && m.parsed.myCall === this.myCall && this.myCall !== '' ?
                     FontWeight.Bold : FontWeight.Normal)
+                  .fontFamily('monospace')
                   .layoutWeight(1)
                   .maxLines(1)
                 if (m.parsed !== null && (m.parsed.type === 'cq' || m.parsed.type === 'cq_dx')) {
                   Button('应答')
-                    .fontSize(10)
-                    .height(22)
+                    .fontSize(10).height(22)
                     .padding({ left: 8, right: 8 })
-                    .backgroundColor($r('app.color.accent'))
+                    .backgroundColor(C_ACCENT)
+                    .fontColor('#08121b')
                     .onClick(() => {
                       this.answerCq(m);
                     })
                 }
                 if (m.parsed !== null && Ft8MessageParser.isQsoWorthy(m.parsed)) {
                   Button(this.savedIds.has(m.time + m.msg) ? '✓' : '存')
-                    .fontSize(10)
-                    .height(22)
+                    .fontSize(10).height(22)
                     .padding({ left: 8, right: 8 })
-                    .backgroundColor(this.savedIds.has(m.time + m.msg) ?
-                      $r('app.color.success') : $r('app.color.purple'))
+                    .backgroundColor(this.savedIds.has(m.time + m.msg) ? C_GREEN : C_CARD2)
+                    .fontColor(this.savedIds.has(m.time + m.msg) ? '#08121b' : C_SUB)
                     .onClick(() => {
                       this.saveToLog(m);
                     })
                 }
               }
               .width('100%')
-              .padding(6)
-              .borderRadius(8)
-              .backgroundColor($r('app.color.card_bg'))
 
-              if (m.parsed !== null && m.parsed.grid !== '') {
-                Row({ space: 8 }) {
-                  Text(`📍 ${m.parsed.grid}`)
-                    .fontSize(9)
-                    .fontColor($r('app.color.warning'))
-                  if (this.myGrid.length >= 4 && m.parsed.grid.length >= 4) {
-                    Text(this.distText(m.parsed.grid))
-                      .fontSize(9)
-                      .fontColor($r('app.color.success'))
+              if (m.parsed !== null && (m.parsed.grid !== '' || m.freq > 0)) {
+                Row({ space: 10 }) {
+                  if (m.freq > 0) {
+                    Text(`${m.freq}Hz`)
+                      .fontSize(8).fontColor('#5c7189').fontFamily('monospace')
+                  }
+                  if (m.parsed.grid !== '') {
+                    Text(`📍${m.parsed.grid}`)
+                      .fontSize(8).fontColor(C_AMBER).fontFamily('monospace')
+                    if (this.myGrid.length >= 4 && m.parsed.grid.length >= 4) {
+                      Text(this.distText(m.parsed.grid))
+                        .fontSize(8).fontColor(C_GREEN)
+                    }
                   }
                 }
                 .width('100%')
-                .padding({ left: 8, bottom: 2 })
+                .padding({ left: 44 })
               }
             }
             .width('100%')
+            .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+            .borderRadius(8)
+            .backgroundColor(this.qsoState !== QS_IDLE && m.parsed !== null &&
+              m.parsed.myCall === this.dxCall ? '#1b2a1f' : C_CARD)
+            .onClick(() => {
+              if (m.freq >= WF_FMIN && m.freq <= WF_FMAX) {
+                this.txTone = Math.round(m.freq / 10) * 10;
+                this.drawWaterfall();
+              }
+            })
           }
-        }, (m: RxMessage, idx: number) => m.time + m.msg + idx.toString())
+        }, (m: RxMessage, idx: number) => m.time + '|' + m.msg + '|' + idx.toString())
       }
       .layoutWeight(1)
       .width('100%')
+      .padding({ left: 10, right: 10 })
+      .scrollBar(BarState.Off)
 
-      // 底部控制卡
+      // ===== 底部控制区 =====
       Column({ space: 8 }) {
+        // 本台信息
         Row({ space: 6 }) {
-          Text('呼号').fontSize(11).fontColor($r('app.color.text_secondary'))
+          Text('我').fontSize(10).fontColor(C_SUB)
           TextInput({ text: this.myCall, placeholder: 'BG1ABC' })
+            .backgroundColor(C_CARD2)
+            .fontColor(C_TEXT)
+            .placeholderColor('#5c7189')
+            .fontFamily('monospace')
+            .height(30)
+            .width(92)
+            .fontSize(12)
             .onChange((v: string) => {
               this.myCall = v.toUpperCase();
             })
-            .width(92)
-            .height(32)
-            .fontSize(12)
-          Text('网格').fontSize(11).fontColor($r('app.color.text_secondary'))
           TextInput({ text: this.myGrid, placeholder: 'OM89' })
+            .backgroundColor(C_CARD2)
+            .fontColor(C_TEXT)
+            .placeholderColor('#5c7189')
+            .fontFamily('monospace')
+            .height(30)
+            .width(70)
+            .fontSize(12)
             .onChange((v: string) => {
               this.myGrid = v.toUpperCase();
             })
-            .width(72)
-            .height(32)
-            .fontSize(12)
+          Blank()
+          Text(this.radioConnected ? '● 电台已连' : '○ 电台未连')
+            .fontSize(9)
+            .fontColor(this.radioConnected ? C_GREEN : '#5c7189')
         }
         .width('100%')
 
+        // 音频源 / 开关
         Row({ space: 14 }) {
+          Row({ space: 3 }) {
+            Text('音频').fontSize(10).fontColor(C_SUB)
+            Select(AUDIO_OPTIONS.map((o: Ft8AudioOption): SelectOption => { return { value: o.label }; }))
+              .selected(this.audioSource)
+              .value(AUDIO_OPTIONS[this.audioSource].label)
+              .backgroundColor(C_CARD2)
+              .fontColor(C_TEXT)
+              .height(28)
+              .onSelect((idx: number) => {
+                this.audioSource = idx;
+                if (idx === 1 && !this.mgr.isConnected()) {
+                  this.radioConnected = false;
+                  this.toast('请先在「电台」页连接 ICOM WLAN');
+                }
+              })
+          }
           Row({ space: 4 }) {
             Toggle({ type: ToggleType.Switch, isOn: this.txEnabled })
               .onChange((on: boolean) => {
@@ -1037,7 +1244,7 @@ export struct FT8TrcvPage {
                   this.ensureTxReady();
                 }
               })
-            Text('允许发射').fontSize(11).fontColor($r('app.color.text_primary'))
+            Text('允许发射').fontSize(10).fontColor(C_TEXT)
           }
           Row({ space: 4 }) {
             Toggle({ type: ToggleType.Switch, isOn: this.useCat })
@@ -1050,78 +1257,72 @@ export struct FT8TrcvPage {
                   }
                 }
               })
-            Text('CAT PTT').fontSize(11).fontColor($r('app.color.text_primary'))
-          }
-          if (this.useCat) {
-            Text(this.radioConnected ? '电台已连接' : '未连接电台')
-              .fontSize(10)
-              .fontColor(this.radioConnected ? $r('app.color.success') : $r('app.color.text_tertiary'))
+            Text('CAT PTT').fontSize(10).fontColor(C_TEXT)
           }
         }
         .width('100%')
 
+        // QSO 进行中
         if (this.qsoState !== QS_IDLE) {
-          Column({ space: 3 }) {
+          Column({ space: 4 }) {
             Row({ space: 8 }) {
               Text(this.qsoStateLabel())
-                .fontSize(11)
-                .fontColor($r('app.color.warning'))
-                .layoutWeight(1)
-                .maxLines(1)
+                .fontSize(11).fontColor(C_AMBER)
+                .layoutWeight(1).maxLines(1)
               if (this.retryCount > 0) {
                 Text(`重试 ${this.retryCount}/3`)
-                  .fontSize(10)
-                  .fontColor($r('app.color.danger'))
+                  .fontSize(9).fontColor(C_RED)
               }
             }
             .width('100%')
             Row({ space: 8 }) {
-              Text(`对方: ${this.dxCall}`)
-                .fontSize(13)
-                .fontColor($r('app.color.text_primary'))
-                .fontWeight(FontWeight.Bold)
+              Text(this.dxCall)
+                .fontSize(15).fontWeight(FontWeight.Bold).fontColor(C_TEXT)
+                .fontFamily('monospace')
               if (this.dxGrid !== '') {
-                Text(this.dxGrid).fontSize(12).fontColor($r('app.color.warning'))
+                Text(this.dxGrid).fontSize(11).fontColor(C_AMBER).fontFamily('monospace')
                 if (this.myGrid.length >= 4) {
-                  Text(this.distText(this.dxGrid))
-                    .fontSize(10)
-                    .fontColor($r('app.color.success'))
+                  Text(this.distText(this.dxGrid)).fontSize(9).fontColor(C_GREEN)
                 }
               }
+              Blank()
               if (this.theirReport !== '') {
-                Text(`收报 ${this.theirReport}`)
-                  .fontSize(10)
-                  .fontColor($r('app.color.accent'))
+                Text(`收报 ${this.theirReport}`).fontSize(10).fontColor(C_ACCENT).fontFamily('monospace')
+              }
+              if (this.myReport !== '') {
+                Text(`发报 ${this.myReport}`).fontSize(10).fontColor(C_PURPLE).fontFamily('monospace')
               }
             }
             .width('100%')
             if (this.pendingTx !== '') {
-              Text(`待发: ${this.pendingTx}`)
-                .fontSize(12)
-                .fontColor($r('app.color.accent_light2'))
-                .fontFamily('monospace')
-                .width('100%')
-                .maxLines(1)
+              Text(`▸ ${this.pendingTx}`)
+                .fontSize(12).fontColor(C_ACCENT).fontFamily('monospace')
+                .width('100%').maxLines(1)
             }
           }
           .width('100%')
-          .padding(8)
-          .borderRadius(8)
-          .backgroundColor($r('app.color.fill_bg'))
+          .padding(9)
+          .borderRadius(9)
+          .backgroundColor('#16202c')
+          .border({ width: { left: 2 }, color: { left: C_AMBER } })
           .alignItems(HorizontalAlign.Start)
         } else {
           Row({ space: 6 }) {
-            TextInput({ text: this.manualMsg, placeholder: '手动报文，如 K1ABC BG1ABC OM89' })
+            TextInput({ text: this.manualMsg, placeholder: '手动报文：K1ABC BG1ABC OM89' })
+              .backgroundColor(C_CARD2)
+              .fontColor(C_TEXT)
+              .placeholderColor('#5c7189')
+              .fontFamily('monospace')
+              .height(32)
+              .fontSize(12)
               .onChange((v: string) => {
                 this.manualMsg = v.toUpperCase();
               })
               .layoutWeight(1)
-              .height(32)
-              .fontSize(12)
             Button('发送')
-              .fontSize(12)
-              .height(32)
-              .backgroundColor($r('app.color.purple'))
+              .fontSize(12).height(32)
+              .backgroundColor(C_PURPLE)
+              .fontColor('#08121b')
               .onClick(() => {
                 this.sendManual();
               })
@@ -1129,18 +1330,34 @@ export struct FT8TrcvPage {
           .width('100%')
         }
 
+        if (this.txPlaying) {
+          Row({ space: 6 }) {
+            Text('发射中')
+              .fontSize(10).fontColor(C_RED).fontWeight(FontWeight.Bold)
+            Text(this.lastTxMsg)
+              .fontSize(11).fontColor(C_TEXT).fontFamily('monospace')
+              .layoutWeight(1).maxLines(1)
+          }
+          .width('100%')
+        }
+
         Row({ space: 8 }) {
           Button('📡 CQ 呼叫')
             .fontSize(13)
+            .fontWeight(FontWeight.Bold)
             .layoutWeight(1)
-            .backgroundColor($r('app.color.accent'))
+            .height(42)
+            .backgroundColor(C_ACCENT)
+            .fontColor('#08121b')
             .onClick(() => {
               this.startCq();
             })
           Button('⏹ 停止发射')
             .fontSize(13)
             .layoutWeight(1)
-            .backgroundColor($r('app.color.danger'))
+            .height(42)
+            .backgroundColor(C_CARD2)
+            .fontColor(C_RED)
             .onClick(() => {
               this.haltTx();
             })
@@ -1148,13 +1365,14 @@ export struct FT8TrcvPage {
         .width('100%')
       }
       .width('100%')
-      .padding(10)
-      .borderRadius(12)
-      .backgroundColor($r('app.color.card_bg'))
+      .padding({ left: 12, right: 12, top: 10, bottom: 14 })
+      .backgroundColor(C_CARD)
+      .borderRadius({ topLeft: 16, topRight: 16 })
     }
-    .padding(12)
+    .padding({ top: 0 })
     .width('100%')
     .height('100%')
+    .backgroundColor(C_BG)
   }
 }
 

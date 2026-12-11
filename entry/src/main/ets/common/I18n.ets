@@ -98,7 +98,7 @@ const STRINGS: Record<string, I18nEntry> = {
   'feat.ft8trcv': { zh: 'FT8 收发', en: 'FT8 RX+TX' },
   'feat.ft8trcv.desc': { zh: '收发一体·自动应答', en: 'Transceive & auto-reply' },
   'feat.radio': { zh: '电台控制', en: 'Radio Control' },
-  'feat.radio.desc': { zh: 'CAT 串口连接', en: 'CAT serial link' },
+  'feat.radio.desc': { zh: 'ICOM WLAN 控制', en: 'ICOM WLAN control' },
   'feat.aprs': { zh: 'APRS', en: 'APRS' },
   'feat.aprs.desc': { zh: '位置信标与消息', en: 'Beacon & messages' },
   'feat.sotapota': { zh: 'SOTA/POTA', en: 'SOTA/POTA' },

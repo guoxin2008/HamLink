@@ -1,137 +1,207 @@
 /**
- * RadioManager — 电台控制协调器
- * 管理 CatService + RadioConnection，提供高级 API：
- *   setFrequency / setMode / pttOn / pttOff / getState / autoPoll
- *
- * FT8 自动通联流程：
- *   到达时隙 → pttOn() → 延迟 → 播放 FT8 音频 → pttOff() → 自动记录 QSO
+ * RadioManager — ICOM WLAN 电台控制协调器
+ * 组合 CatService（CI-V 编解码）与 IcomWlanService（RS-BA1 传输），提供：
+ *   setFrequency / setMode / pttOn / pttOff / readFrequency / getState / autoPoll
  */
-import { CatService, RadioConfig, RadioBrand, RadioMode, RadioState } from './CatService';
-import { RadioConnection, ConnectionType, ConnectionConfig } from './RadioConnection';
+import { CatService, RadioConfig, RadioMode, RadioState, CatCommand } from './CatService';
+import { IcomWlanService, IcomWlanConfig } from './IcomWlanService';
 import { common } from '@kit.AbilityKit';
-import { preferences } from '@kit.ArkData';
-
-/** 电台与连接配置组合 */
-export interface RadioAllConfigs {
-  radio: RadioConfig;
-  conn: ConnectionConfig;
-}
 
 export class RadioManager {
   private cat: CatService = CatService.getInstance();
-  private conn: RadioConnection = RadioConnection.getInstance();
+  private wlan: IcomWlanService = IcomWlanService.getInstance();
   private state: RadioState = {
     frequency: 14074000,
     mode: RadioMode.USB,
     ptt: false,
-    power: 0,
+    power: 100,
+    sMeter: 0,
+    swr: 1,
     connected: false
   };
   private pollTimer: number = -1;
 
-  /** 初始化电台配置 */
   setRadioConfig(config: RadioConfig): void {
     this.cat.setConfig(config);
   }
 
-  /** 获取当前电台配置 */
   getRadioConfig(): RadioConfig {
     return this.cat.getConfig();
   }
 
   /** 连接电台 */
-  async connect(connCfg: ConnectionConfig): Promise<boolean> {
-    this.conn.onData((data: Uint8Array) => {
-      // 数据由 sendCommand 内部处理，这里仅做日志
-    });
-    this.conn.onStatus((connected: boolean, message: string) => {
+  async connect(cfg: IcomWlanConfig): Promise<boolean> {
+    this.cat.setConfig({ model: cfg.model, civAddress: cfg.civAddress });
+    this.wlan.onStatus((connected: boolean, message: string) => {
       this.state.connected = connected;
     });
-    const ok = await this.conn.connect(connCfg);
+    const ok = await this.wlan.connect(cfg);
+    this.state.connected = ok;
     if (ok) {
-      // 启动自动轮询
       this.startPolling();
+      const freq = await this.readFrequency();
+      if (freq > 0) {
+        this.state.frequency = freq;
+      }
+      await this.readMode();
     }
     return ok;
   }
 
-  /** 断开 */
   async disconnect(): Promise<void> {
     this.stopPolling();
-    await this.conn.disconnect();
+    await this.wlan.disconnect();
     this.state.connected = false;
   }
 
   /** 设置频率 */
   async setFrequency(freqHz: number): Promise<boolean> {
-    const cmd = this.cat.encodeSetFrequency(freqHz);
-    const reply = await this.conn.sendCommand(cmd);
-    if (reply !== null) {
-      this.state.frequency = freqHz;
-      return true;
+    if (!this.state.connected) {
+      return false;
     }
-    return false;
+    const cmd = this.cat.encodeSetFrequency(freqHz);
+    const ok = await this.wlan.sendCiv(cmd.data);
+    if (ok) {
+      this.state.frequency = freqHz;
+    }
+    return ok;
   }
 
   /** 设置模式 */
   async setMode(mode: RadioMode): Promise<boolean> {
-    const cmd = this.cat.encodeSetMode(mode);
-    const reply = await this.conn.sendCommand(cmd);
-    if (reply !== null) {
-      this.state.mode = mode;
-      return true;
+    if (!this.state.connected) {
+      return false;
     }
-    return false;
+    const cmd = this.cat.encodeSetMode(mode);
+    const ok = await this.wlan.sendCiv(cmd.data);
+    if (ok) {
+      this.state.mode = mode;
+    }
+    return ok;
+  }
+
+  /** 开关数据模式（FT8 建议开启） */
+  async setDataMode(enable: boolean): Promise<boolean> {
+    if (!this.state.connected) {
+      return false;
+    }
+    const cmd = this.cat.encodeSetDataMode(enable);
+    return await this.wlan.sendCiv(cmd.data);
   }
 
   /** PTT 开 */
   async pttOn(): Promise<boolean> {
+    if (!this.state.connected) {
+      return false;
+    }
     const cmd = this.cat.encodePttOn();
-    await this.conn.sendCommand(cmd);
+    await this.wlan.sendCiv(cmd.data);
     this.state.ptt = true;
     return true;
   }
 
   /** PTT 关 */
   async pttOff(): Promise<boolean> {
+    if (!this.state.connected) {
+      return false;
+    }
     const cmd = this.cat.encodePttOff();
-    await this.conn.sendCommand(cmd);
+    await this.wlan.sendCiv(cmd.data);
     this.state.ptt = false;
     return true;
   }
 
   /** 读取电台频率 */
   async readFrequency(): Promise<number> {
+    if (!this.state.connected) {
+      return this.state.frequency;
+    }
     const cmd = this.cat.encodeGetFrequency();
-    const reply = await this.conn.sendCommand(cmd);
+    const reply = await this.wlan.transceive(cmd.data, 0x25, cmd.replyTimeout);
     if (reply !== null) {
       const freq = this.cat.parseFrequency(reply);
       if (freq > 0) {
         this.state.frequency = freq;
+        return freq;
       }
-      return freq;
     }
     return this.state.frequency;
   }
 
-  /** 获取当前状态 */
+  /** 读取模式 */
+  async readMode(): Promise<RadioMode> {
+    if (!this.state.connected) {
+      return this.state.mode;
+    }
+    const cmd = this.cat.encodeGetMode();
+    const reply = await this.wlan.transceive(cmd.data, 0x26, cmd.replyTimeout);
+    if (reply !== null) {
+      this.state.mode = this.cat.parseMode(reply);
+    }
+    return this.state.mode;
+  }
+
+  /** 读取 PTT 状态 */
+  async readPtt(): Promise<boolean> {
+    if (!this.state.connected) {
+      return this.state.ptt;
+    }
+    const cmd = this.cat.encodeGetPtt();
+    const reply = await this.wlan.transceive(cmd.data, 0x1C, cmd.replyTimeout);
+    if (reply !== null) {
+      this.state.ptt = this.cat.parsePtt(reply);
+    }
+    return this.state.ptt;
+  }
+
+  /** 读取 S 表 */
+  async readSMeter(): Promise<number> {
+    if (!this.state.connected) {
+      return 0;
+    }
+    const cmd: CatCommand = this.cat.encodeGetSMeter();
+    const reply = await this.wlan.transceive(cmd.data, 0x15, cmd.replyTimeout);
+    if (reply !== null) {
+      this.state.sMeter = this.cat.parseSMeter(reply);
+    }
+    return this.state.sMeter;
+  }
+
+  /** 读取功率 */
+  async readPower(): Promise<number> {
+    if (!this.state.connected) {
+      return 0;
+    }
+    const cmd: CatCommand = this.cat.encodeGetPower();
+    const reply = await this.wlan.transceive(cmd.data, 0x14, cmd.replyTimeout);
+    if (reply !== null) {
+      this.state.power = this.cat.parsePower(reply);
+    }
+    return this.state.power;
+  }
+
   getState(): RadioState {
     return this.state;
   }
 
-  /** 是否已连接 */
   isConnected(): boolean {
-    return this.conn.isConnected();
+    return this.wlan.isConnected();
   }
 
-  /** 启动自动轮询（每 2 秒读取频率/模式） */
+  /** 订阅 WLAN 音频（12kHz 单声道） */
+  onAudio(cb: (pcm: Int16Array) => void): void {
+    this.wlan.onAudio(cb);
+  }
+
+  /** 开始轮询频率 / 信号强度 */
   private startPolling(): void {
     this.stopPolling();
     this.pollTimer = setInterval(() => {
-      if (this.conn.isConnected() && !this.state.ptt) {
+      if (this.state.connected && !this.state.ptt) {
         this.readFrequency();
+        this.readSMeter();
       }
-    }, 2000);
+    }, 3000);
   }
 
   private stopPolling(): void {
@@ -141,50 +211,13 @@ export class RadioManager {
     }
   }
 
-  /**
-   * FT8 自动通联流程
-   * 1. PTT 开 → 2. 延迟 200ms → 3. 播放 FT8 音频（12.6s）→ 4. PTT 关
-   * 调用者需在播放完成后记录 QSO
-   */
-  async autoTxSequence(playAudio: () => Promise<void>, txDelayMs: number = 200): Promise<boolean> {
-    try {
-      // 1. PTT 开
-      await this.pttOn();
-      // 2. 延迟（等电台切换到 TX 稳定）
-      await new Promise<void>((resolve) => setTimeout(resolve, txDelayMs));
-      // 3. 播放音频
-      await playAudio();
-      // 4. PTT 关
-      await this.pttOff();
-      return true;
-    } catch (e) {
-      // 确保异常时也关闭 PTT
-      await this.pttOff();
-      return false;
-    }
+  // ==================== 配置持久化 ====================
+
+  static async loadConfig(ctx: common.UIAbilityContext): Promise<IcomWlanConfig> {
+    return await IcomWlanService.loadConfig(ctx);
   }
 
-  /** 加载已保存的电台和连接配置 */
-  static async loadAllConfigs(ctx: common.UIAbilityContext): Promise<RadioAllConfigs> {
-    const conn = await RadioConnection.loadConfig(ctx);
-    const p = await preferences.getPreferences(ctx, 'hamlink_settings');
-    const radio: RadioConfig = {
-      brand: p.getSync('radio_brand', RadioBrand.ICOM) as RadioBrand,
-      model: p.getSync('radio_model', 'IC-7300') as string,
-      civAddress: p.getSync('radio_civ_addr', 0x94) as number,
-      baudRate: p.getSync('radio_baud', 19200) as number
-    };
-    return { radio: radio, conn: conn };
-  }
-
-  /** 保存电台和连接配置 */
-  static async saveAllConfigs(ctx: common.UIAbilityContext, radio: RadioConfig, conn: ConnectionConfig): Promise<void> {
-    const p = await preferences.getPreferences(ctx, 'hamlink_settings');
-    await p.put('radio_brand', radio.brand);
-    await p.put('radio_model', radio.model);
-    await p.put('radio_civ_addr', radio.civAddress);
-    await p.put('radio_baud', radio.baudRate);
-    await p.flush();
-    await RadioConnection.saveConfig(ctx, conn);
+  static async saveConfig(ctx: common.UIAbilityContext, cfg: IcomWlanConfig): Promise<void> {
+    await IcomWlanService.saveConfig(ctx, cfg);
   }
 }

@@ -1,34 +1,25 @@
 /**
- * 电台控制页（v0.4.3 新增）
- * 三种连接方式（蓝牙/USB/WiFi）+ CAT 控制频率/模式/PTT
- * 支持 Icom/Yaesu/Kenwood/Elecraft/Xiegu 主流电台
+ * 电台控制页 — ICOM WLAN（RS-BA1）专用
+ * 通过网络连接 IC-705 / IC-9700 / IC-7610 / IC-905 等机型，
+ * 提供频率 / 模式 / PTT / 数据模式控制与常用 FT8 频率、记忆频道。
  */
 import { common } from '@kit.AbilityKit';
-import { CatService, RadioBrand, RadioMode, RadioConfig } from '../common/CatService';
-import { RadioConnection, ConnectionType, ConnectionConfig } from '../common/RadioConnection';
-import { RadioManager, RadioAllConfigs } from '../common/RadioManager';
+import { CatService, RadioMode, RadioConfig } from '../common/CatService';
+import { IcomWlanConfig } from '../common/IcomWlanService';
+import { RadioManager } from '../common/RadioManager';
 import { MemoryChannelService, MemoryChannel } from '../common/MemoryChannelService';
 import { I18n } from '../common/I18n';
 
-const MODES: string[] = ['LSB', 'USB', 'CW', 'FM', 'AM', 'RTTY', 'DIGI', 'PSK'];
-const PRESET_MODELS: string[] = Object.keys(CatService.PRESETS);
-
-interface RadioConnTypeOption {
-  type: ConnectionType;
-  label: string;
-  icon: string;
-}
+const MODELS: string[] = CatService.modelNames();
+const MODES: RadioMode[] = [
+  RadioMode.LSB, RadioMode.USB, RadioMode.AM, RadioMode.CW, RadioMode.RTTY,
+  RadioMode.FM, RadioMode.WFM, RadioMode.CW_R, RadioMode.RTTY_R, RadioMode.DV
+];
 
 interface RadioQuickFreq {
   label: string;
   freq: string;
 }
-
-const CONN_TYPE_OPTIONS: RadioConnTypeOption[] = [
-  { type: ConnectionType.BLUETOOTH, label: '蓝牙', icon: '📶' },
-  { type: ConnectionType.USB, label: 'USB', icon: '🔌' },
-  { type: ConnectionType.WIFI, label: 'WiFi', icon: '📡' }
-];
 
 const QUICK_FREQS: RadioQuickFreq[] = [
   { label: '160m', freq: '1.840' },
@@ -45,29 +36,25 @@ const QUICK_FREQS: RadioQuickFreq[] = [
 
 @Component
 export struct RadioPage {
-  // 电台配置
-  @State selectedModel: string = 'IC-7300';
-  @State radioBrand: string = CatService.brandLabel(RadioBrand.ICOM);
-  @State civAddress: number = 0x94;
-  @State baudRate: number = 19200;
+  @State modelName: string = 'IC-705';
+  @State civAddress: number = 0xA4;
+  @State host: string = '';
+  @State username: string = '';
+  @State password: string = '';
+  @State controlPort: string = '50001';
+  @State serialPort: string = '50002';
+  @State audioPort: string = '50003';
+  @State showAdvanced: boolean = false;
 
-  // 连接配置
-  @State connType: ConnectionType = ConnectionType.NONE;
-  @State btDeviceId: string = '';
-  @State wifiHost: string = '';
-  @State wifiPort: string = '50001';
-
-  // 状态
   @State connected: boolean = false;
+  @State connecting: boolean = false;
   @State statusMsg: string = '未连接';
   @State freqMHz: string = '14.074';
-  @State modeIndex: number = 1; // USB
+  @State modeIndex: number = 1;
   @State pttOn: boolean = false;
-  @State showConnDetail: boolean = false;
+  @State dataMode: boolean = false;
+  @State sMeter: number = 0;
 
-  private mgr: RadioManager = new RadioManager();
-
-  // 记忆频道
   @State channels: MemoryChannel[] = [];
   @State selectedGroup: number = 0;
   @State showChannelEditor: boolean = false;
@@ -79,29 +66,60 @@ export struct RadioPage {
   @State editingId: number = 0;
   @State filteredChannels: MemoryChannel[] = [];
 
+  private mgr: RadioManager = new RadioManager();
+  private uiTimer: number = -1;
+
   aboutToAppear(): void {
     this.loadConfigs();
     this.loadChannels();
   }
 
+  aboutToDisappear(): void {
+    if (this.uiTimer >= 0) {
+      clearInterval(this.uiTimer);
+      this.uiTimer = -1;
+    }
+  }
+
+  private startUiTimer(): void {
+    if (this.uiTimer >= 0) {
+      return;
+    }
+    this.uiTimer = setInterval(() => {
+      if (!this.connected) {
+        return;
+      }
+      const st = this.mgr.getState();
+      this.sMeter = st.sMeter;
+      if (st.ptt !== this.pttOn) {
+        this.pttOn = st.ptt;
+      }
+    }, 2000);
+  }
+
+  private context(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  private toast(msg: string): void {
+    this.getUIContext().getPromptAction().showToast({ message: msg });
+  }
+
   private async loadConfigs(): Promise<void> {
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    const all: RadioAllConfigs = await RadioManager.loadAllConfigs(ctx);
-    const radio: RadioConfig = all.radio;
-    const conn: ConnectionConfig = all.conn;
-    this.selectedModel = radio.model;
-    this.civAddress = radio.civAddress;
-    this.baudRate = radio.baudRate;
-    this.radioBrand = CatService.brandLabel(radio.brand);
-    this.connType = conn.type;
-    this.btDeviceId = conn.btDeviceId;
-    this.wifiHost = conn.wifiHost;
-    this.wifiPort = conn.wifiPort.toString();
+    const conn: IcomWlanConfig = await RadioManager.loadConfig(this.context());
+    this.modelName = conn.model !== '' ? conn.model : 'IC-705';
+    this.civAddress = conn.civAddress > 0 ? conn.civAddress : 0xA4;
+    this.host = conn.host;
+    this.username = conn.username;
+    this.password = conn.password;
+    this.controlPort = conn.controlPort.toString();
+    this.serialPort = conn.serialPort.toString();
+    this.audioPort = conn.audioPort.toString();
+    this.mgr.setRadioConfig({ model: this.modelName, civAddress: this.civAddress });
   }
 
   private async loadChannels(): Promise<void> {
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.channels = await MemoryChannelService.loadAll(ctx);
+    this.channels = await MemoryChannelService.loadAll(this.context());
     this.updateFiltered();
   }
 
@@ -111,31 +129,167 @@ export struct RadioPage {
     this.filteredChannels = MemoryChannelService.getByGroup(this.channels, g);
   }
 
-  /** 切换到记忆频道 */
+  private onModelSelect(model: string): void {
+    this.modelName = model;
+    const preset = CatService.preset(model);
+    this.civAddress = preset.civAddress;
+    this.mgr.setRadioConfig(preset);
+  }
+
+  private buildConfig(): IcomWlanConfig {
+    const ctrl = parseInt(this.controlPort, 10);
+    const ser = parseInt(this.serialPort, 10);
+    const aud = parseInt(this.audioPort, 10);
+    return {
+      host: this.host.trim(),
+      username: this.username.trim(),
+      password: this.password,
+      model: this.modelName,
+      civAddress: this.civAddress,
+      controlPort: isNaN(ctrl) ? 50001 : ctrl,
+      serialPort: isNaN(ser) ? 50002 : ser,
+      audioPort: isNaN(aud) ? 50003 : aud
+    };
+  }
+
+  private async saveConfigs(): Promise<void> {
+    const cfg = this.buildConfig();
+    const radio: RadioConfig = { model: cfg.model, civAddress: cfg.civAddress };
+    this.mgr.setRadioConfig(radio);
+    await RadioManager.saveConfig(this.context(), cfg);
+    this.toast('配置已保存');
+  }
+
+  private async doConnect(): Promise<void> {
+    if (this.host.trim() === '') {
+      this.toast('请输入电台 IP 地址');
+      return;
+    }
+    if (this.username.trim() === '') {
+      this.toast('请输入 Network User ID');
+      return;
+    }
+    this.connecting = true;
+    this.statusMsg = '连接中…';
+    await this.saveConfigs();
+    const ok = await this.mgr.connect(this.buildConfig());
+    this.connected = ok;
+    this.connecting = false;
+    if (ok) {
+      this.statusMsg = '已连接';
+      this.syncFromRadio();
+      this.startUiTimer();
+    } else {
+      this.statusMsg = '连接失败';
+    }
+  }
+
+  private async doDisconnect(): Promise<void> {
+    await this.mgr.disconnect();
+    this.connected = false;
+    this.pttOn = false;
+    this.statusMsg = '已断开';
+  }
+
+  private syncFromRadio(): void {
+    const st = this.mgr.getState();
+    if (st.frequency > 0) {
+      this.freqMHz = (st.frequency / 1000000).toFixed(6);
+    }
+    const idx = MODES.indexOf(st.mode);
+    if (idx >= 0) {
+      this.modeIndex = idx;
+    }
+    this.sMeter = st.sMeter;
+  }
+
+  private async refreshState(): Promise<void> {
+    if (!this.connected) {
+      return;
+    }
+    await this.mgr.readFrequency();
+    await this.mgr.readMode();
+    await this.mgr.readSMeter();
+    this.syncFromRadio();
+    this.toast('已刷新电台状态');
+  }
+
+  private async applyFreq(freqMHz: number): Promise<void> {
+    const freqHz = Math.round(freqMHz * 1000000);
+    if (freqHz <= 0) {
+      this.toast('频率无效');
+      return;
+    }
+    const ok = await this.mgr.setFrequency(freqHz);
+    if (ok) {
+      this.freqMHz = freqMHz.toFixed(6);
+      this.toast(`已设频率 ${freqMHz.toFixed(3)} MHz`);
+    } else {
+      this.toast('设置失败，请检查连接');
+    }
+  }
+
+  private async applyManualFreq(): Promise<void> {
+    const v = parseFloat(this.freqMHz);
+    if (isNaN(v)) {
+      this.toast('频率无效');
+      return;
+    }
+    await this.applyFreq(v);
+  }
+
+  private async applyMode(): Promise<void> {
+    const mode = MODES[this.modeIndex];
+    const ok = await this.mgr.setMode(mode);
+    this.toast(ok ? `模式已设为 ${mode}` : '设置失败');
+  }
+
+  private async togglePtt(): Promise<void> {
+    if (this.pttOn) {
+      await this.mgr.pttOff();
+      this.pttOn = false;
+    } else {
+      const ok = await this.mgr.pttOn();
+      this.pttOn = ok;
+    }
+  }
+
+  private async toggleDataMode(): Promise<void> {
+    const next = !this.dataMode;
+    const ok = await this.mgr.setDataMode(next);
+    if (ok) {
+      this.dataMode = next;
+      this.toast(next ? '数据模式已开启' : '数据模式已关闭');
+    } else {
+      this.toast('设置失败');
+    }
+  }
+
+  // ==================== 记忆频道 ====================
+
   private async recallChannel(ch: MemoryChannel): Promise<void> {
     this.freqMHz = ch.freqMHz.toString();
-    const modeIdx = MODES.indexOf(ch.mode);
+    const modeIdx = MODES.indexOf(ch.mode as RadioMode);
     if (modeIdx >= 0) {
       this.modeIndex = modeIdx;
     }
     if (this.connected) {
-      const freqHz = Math.round(ch.freqMHz * 1000000);
-      await this.mgr.setFrequency(freqHz);
-      const mode = ch.mode as RadioMode;
-      await this.mgr.setMode(mode);
-      this.getUIContext().getPromptAction().showToast({ message: '已切换到 ' + ch.name });
+      await this.mgr.setFrequency(Math.round(ch.freqMHz * 1000000));
+      if (modeIdx >= 0) {
+        await this.mgr.setMode(MODES[modeIdx]);
+      }
+      this.toast('已切换到 ' + ch.name);
     } else {
-      this.getUIContext().getPromptAction().showToast({ message: '频道已加载（连接电台后可发送）' });
+      this.toast('频道已加载（连接电台后可发送）');
     }
   }
 
-  /** 打开频道编辑器（新建或编辑） */
   private openEditor(ch: MemoryChannel | null): void {
     if (ch !== null) {
       this.editingId = ch.id;
       this.editName = ch.name;
       this.editFreq = ch.freqMHz.toString();
-      this.editModeIdx = Math.max(0, MODES.indexOf(ch.mode));
+      this.editModeIdx = Math.max(0, MODES.indexOf(ch.mode as RadioMode));
       this.editNote = ch.note;
     } else {
       this.editingId = 0;
@@ -147,355 +301,325 @@ export struct RadioPage {
     this.showChannelEditor = true;
   }
 
-  /** 保存频道 */
   private async saveChannel(): Promise<void> {
     const freq = parseFloat(this.editFreq);
     if (isNaN(freq) || freq <= 0) {
-      this.getUIContext().getPromptAction().showToast({ message: '频率无效' });
+      this.toast('频率无效');
       return;
     }
     if (this.editName === '') {
-      this.getUIContext().getPromptAction().showToast({ message: '请输入频道名称' });
+      this.toast('请输入频道名称');
       return;
     }
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const groups = MemoryChannelService.getGroups(this.channels);
-    const groupName = this.editGroupId < groups.length && this.editGroupId > 0 ? groups[this.editGroupId] : MemoryChannelService.guessGroup(MODES[this.editModeIdx]);
-    const ch = MemoryChannelService.makeChannel(this.editName, freq, MODES[this.editModeIdx]);
+    const groupName = this.editGroupId < groups.length && this.editGroupId > 0 ?
+      groups[this.editGroupId] : MemoryChannelService.guessGroup(MODES[this.editModeIdx].toString());
+    const ch = MemoryChannelService.makeChannel(this.editName, freq, MODES[this.editModeIdx].toString());
     ch.note = this.editNote;
     ch.group = groupName;
     if (this.editingId > 0) {
       ch.id = this.editingId;
-      this.channels = await MemoryChannelService.update(ctx, ch);
+      this.channels = await MemoryChannelService.update(this.context(), ch);
     } else {
-      this.channels = await MemoryChannelService.add(ctx, ch);
+      this.channels = await MemoryChannelService.add(this.context(), ch);
     }
     this.updateFiltered();
     this.showChannelEditor = false;
-    this.getUIContext().getPromptAction().showToast({ message: this.editingId > 0 ? '频道已更新' : '频道已添加' });
+    this.toast(this.editingId > 0 ? '频道已更新' : '频道已添加');
   }
 
-  /** 删除频道 */
   private async deleteChannel(id: number): Promise<void> {
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.channels = await MemoryChannelService.remove(ctx, id);
+    this.channels = await MemoryChannelService.remove(this.context(), id);
     this.updateFiltered();
-    this.getUIContext().getPromptAction().showToast({ message: '频道已删除' });
+    this.toast('频道已删除');
   }
 
-  /** 选择电台型号时自动更新配置 */
-  private onModelSelect(model: string): void {
-    this.selectedModel = model;
-    const preset = CatService.PRESETS[model];
-    if (preset !== undefined) {
-      this.civAddress = preset.civAddress;
-      this.baudRate = preset.baudRate;
-      this.radioBrand = CatService.brandLabel(preset.brand);
-      this.mgr.setRadioConfig(preset);
+  private statusColor(): ResourceColor {
+    return this.connected ? $r('app.color.success') : $r('app.color.text_tertiary');
+  }
+
+  private sMeterText(): string {
+    if (this.sMeter <= 9) {
+      return 'S' + this.sMeter.toString();
     }
+    return 'S9+' + ((this.sMeter - 9) * 10).toString();
   }
 
-  private async saveConfigs(): Promise<void> {
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    const preset = CatService.PRESETS[this.selectedModel];
-    const radio: RadioConfig = {
-      brand: preset !== undefined ? preset.brand : RadioBrand.ICOM,
-      model: this.selectedModel,
-      civAddress: this.civAddress,
-      baudRate: this.baudRate
-    };
-    const portNum = parseInt(this.wifiPort, 10);
-    const conn: ConnectionConfig = {
-      type: this.connType,
-      btDeviceId: this.btDeviceId,
-      btUuid: '00001101-0000-1000-8000-00805F9B34FB',
-      usbPortId: -1,
-      wifiHost: this.wifiHost,
-      wifiPort: isNaN(portNum) ? 50001 : portNum
-    };
-    this.mgr.setRadioConfig(radio);
-    await RadioManager.saveAllConfigs(ctx, radio, conn);
-    this.getUIContext().getPromptAction().showToast({ message: '配置已保存' });
-  }
-
-  private async doConnect(): Promise<void> {
-    await this.saveConfigs();
-    const portNum = parseInt(this.wifiPort, 10);
-    const conn: ConnectionConfig = {
-      type: this.connType,
-      btDeviceId: this.btDeviceId,
-      btUuid: '00001101-0000-1000-8000-00805F9B34FB',
-      usbPortId: -1,
-      wifiHost: this.wifiHost,
-      wifiPort: isNaN(portNum) ? 50001 : portNum
-    };
-    this.statusMsg = '连接中…';
-    const ok = await this.mgr.connect(conn);
-    this.connected = ok;
-    if (ok) {
-      // 尝试读取当前频率
-      const freq = await this.mgr.readFrequency();
-      if (freq > 0) {
-        this.freqMHz = (freq / 1000000).toFixed(6);
-      }
-    }
-  }
-
-  private async doDisconnect(): Promise<void> {
-    await this.mgr.disconnect();
-    this.connected = false;
-    this.pttOn = false;
-    this.statusMsg = '已断开';
-  }
-
-  private async setFreq(): Promise<void> {
-    const freqHz = Math.round(parseFloat(this.freqMHz) * 1000000);
-    if (isNaN(freqHz) || freqHz <= 0) {
-      this.getUIContext().getPromptAction().showToast({ message: '频率无效' });
-      return;
-    }
-    const ok = await this.mgr.setFrequency(freqHz);
-    this.getUIContext().getPromptAction().showToast({ message: ok ? `频率已设为 ${this.freqMHz} MHz` : '设置失败' });
-  }
-
-  private async setMode(): Promise<void> {
-    const mode = MODES[this.modeIndex] as RadioMode;
-    const ok = await this.mgr.setMode(mode);
-    this.getUIContext().getPromptAction().showToast({ message: ok ? `模式已设为 ${mode}` : '设置失败' });
-  }
-
-  private async togglePTT(): Promise<void> {
-    if (this.pttOn) {
-      await this.mgr.pttOff();
-      this.pttOn = false;
-    } else {
-      await this.mgr.pttOn();
-      this.pttOn = true;
-    }
-  }
-
-  /** 连接方式标签 */
-  private connTypeLabel(t: ConnectionType): string {
-    const map: Record<string, string> = {
-      'bluetooth': '蓝牙',
-      'usb': 'USB',
-      'wifi': 'WiFi',
-      'none': '未选择'
-    };
-    return map[t] || t;
-  }
+  // ==================== UI ====================
 
   build() {
     Scroll() {
       Column({ space: 12 }) {
-        // ===== 连接状态 =====
-        Row({ space: 10 }) {
-          Text(this.connected ? '● 已连接' : '○ 未连接')
-            .fontSize(14)
-            .fontColor(this.connected ? $r('app.color.success') : $r('app.color.text_secondary'))
+        // ===== 顶部状态卡 =====
+        Column({ space: 10 }) {
+          Row({ space: 8 }) {
+            Text(this.connected ? '●' : '○')
+              .fontSize(14)
+              .fontColor(this.statusColor())
+            Column({ space: 2 }) {
+              Text(this.modelName)
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+              Text(this.host !== '' ? this.host : '未配置网络地址')
+                .fontSize(11)
+                .fontColor($r('app.color.text_secondary'))
+            }
+            .alignItems(HorizontalAlign.Start)
             .layoutWeight(1)
-          if (this.connected) {
-            Button('断开')
-              .height(32).fontSize(12)
-              .backgroundColor($r('app.color.danger'))
-              .onClick(() => { this.doDisconnect(); })
-          } else {
-            Button('连接')
-              .height(32).fontSize(12)
+            if (this.connecting) {
+              LoadingProgress().width(28).height(28).color($r('app.color.accent'))
+            } else if (this.connected) {
+              Button('断开')
+                .height(32).fontSize(12)
+                .backgroundColor($r('app.color.danger'))
+                .onClick(() => { this.doDisconnect(); })
+            } else {
+              Button('连接')
+                .height(32).fontSize(12)
+                .backgroundColor($r('app.color.accent'))
+                .onClick(() => { this.doConnect(); })
+            }
+          }
+          .width('100%')
+
+          Text(this.statusMsg)
+            .fontSize(11)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+
+          // 频率大屏
+          Row({ space: 8 }) {
+            Column({ space: 2 }) {
+              Text(this.freqMHz)
+                .fontSize(34)
+                .fontWeight(FontWeight.Bold)
+                .fontFamily('monospace')
+                .fontColor(this.connected ? $r('app.color.text_primary') : $r('app.color.text_disabled'))
+              Text('MHz  ·  ' + MODES[this.modeIndex] + (this.dataMode ? '  ·  DATA' : ''))
+                .fontSize(11)
+                .fontColor($r('app.color.text_secondary'))
+                .fontFamily('monospace')
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            Column({ space: 4 }) {
+              Text(this.sMeterText())
+                .fontSize(12)
+                .fontColor($r('app.color.success'))
+                .fontFamily('monospace')
+              Stack({ alignContent: Alignment.Start }) {
+                Column().width('100%').height(6)
+                  .backgroundColor($r('app.color.fill_bg')).borderRadius(3)
+                Column().width(((this.sMeter / 18) * 100).toFixed(0) + '%').height(6)
+                  .backgroundColor(this.sMeter > 13 ? $r('app.color.danger') : $r('app.color.success'))
+                  .borderRadius(3)
+              }
+              .width(72).height(6)
+            }
+            .alignItems(HorizontalAlign.End)
+          }
+          .width('100%')
+          .padding({ top: 4 })
+        }
+        .width('100%')
+        .padding(16)
+        .borderRadius(16)
+        .backgroundColor($r('app.color.card_bg'))
+
+        // ===== WLAN 配置 =====
+        Column({ space: 10 }) {
+          Row() {
+            Text('ICOM WLAN')
+              .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+            Blank()
+            Button(this.showAdvanced ? '收起' : '高级')
+              .height(26).fontSize(11)
+              .backgroundColor($r('app.color.fill_bg'))
+              .fontColor($r('app.color.text_secondary'))
+              .onClick(() => { this.showAdvanced = !this.showAdvanced; })
+          }
+          .width('100%')
+
+          Select(MODELS.map((m: string): SelectOption => { return { value: m }; }))
+            .selected(Math.max(0, MODELS.indexOf(this.modelName)))
+            .value(this.modelName)
+            .onSelect((idx: number) => { this.onModelSelect(MODELS[idx]); })
+            .width('100%')
+
+          TextInput({ text: this.host, placeholder: '电台 IP 地址（如 192.168.1.50）' })
+            .type(InputType.Normal)
+            .onChange((v: string) => { this.host = v; })
+            .width('100%')
+          TextInput({ text: this.username, placeholder: 'Network User ID' })
+            .onChange((v: string) => { this.username = v; })
+            .width('100%')
+          TextInput({ text: this.password, placeholder: 'Network Password' })
+            .type(InputType.Password)
+            .onChange((v: string) => { this.password = v; })
+            .width('100%')
+
+          if (this.showAdvanced) {
+            Row({ space: 8 }) {
+              TextInput({ text: this.controlPort, placeholder: '控制端口' })
+                .type(InputType.Number)
+                .onChange((v: string) => { this.controlPort = v; })
+                .layoutWeight(1)
+              TextInput({ text: this.serialPort, placeholder: 'CI-V 端口' })
+                .type(InputType.Number)
+                .onChange((v: string) => { this.serialPort = v; })
+                .layoutWeight(1)
+              TextInput({ text: this.audioPort, placeholder: '音频端口' })
+                .type(InputType.Number)
+                .onChange((v: string) => { this.audioPort = v; })
+                .layoutWeight(1)
+            }
+            .width('100%')
+            Text(`CI-V 地址: 0x${this.civAddress.toString(16).toUpperCase()}`)
+              .fontSize(11).fontColor($r('app.color.warning'))
+          }
+
+          Row({ space: 8 }) {
+            Button('保存配置')
+              .height(34).fontSize(12)
+              .backgroundColor($r('app.color.fill_bg'))
+              .fontColor($r('app.color.text_primary'))
+              .onClick(() => { this.saveConfigs(); })
+            Button(this.connected ? '重新连接' : '连接电台')
+              .height(34).fontSize(12).layoutWeight(1)
               .backgroundColor($r('app.color.accent'))
               .onClick(() => { this.doConnect(); })
           }
-        }
-        .width('100%')
-        .padding(12)
-        .backgroundColor($r('app.color.card_bg'))
-        .borderRadius(10)
-
-        Text(this.statusMsg).fontSize(12).fontColor($r('app.color.text_secondary'))
-
-        // ===== 电台型号选择 =====
-        Column({ space: 10 }) {
-          Text('电台型号')
-            .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-
-          Select(PRESET_MODELS.map((m: string): SelectOption => { return { value: m }; }))
-            .selected(Math.max(0, PRESET_MODELS.indexOf(this.selectedModel)))
-            .value(this.selectedModel)
-            .onSelect((idx: number) => {
-              this.onModelSelect(PRESET_MODELS[idx]);
-            })
-            .width('100%')
-
-          Row({ space: 12 }) {
-            Text(`品牌: ${this.radioBrand}`).fontSize(12).fontColor($r('app.color.success'))
-            Text(`CI-V: 0x${this.civAddress.toString(16).toUpperCase()}`).fontSize(12).fontColor($r('app.color.warning'))
-            Text(`波特率: ${this.baudRate}`).fontSize(12).fontColor($r('app.color.purple'))
-          }
           .width('100%')
+
+          Text('请在电台 MENU → WLAN 中开启网络控制，并设置 Network User ID / Password')
+            .fontSize(10).fontColor($r('app.color.text_tertiary'))
         }
         .width('100%')
-        .padding(14)
-        .borderRadius(12)
+        .padding(16)
+        .borderRadius(16)
         .backgroundColor($r('app.color.card_bg'))
         .alignItems(HorizontalAlign.Start)
 
-        // ===== 连接方式选择 =====
-        Column({ space: 10 }) {
-          Text('连接方式')
-            .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-
-          Row({ space: 8 }) {
-            ForEach(CONN_TYPE_OPTIONS, (item: RadioConnTypeOption) => {
-              Button(`${item.icon} ${item.label}`)
-                .height(36).fontSize(12)
-                .backgroundColor(this.connType === item.type ? $r('app.color.accent') : $r('app.color.fill_bg'))
-                .borderColor(this.connType === item.type ? $r('app.color.accent') : $r('app.color.border'))
-                .borderWidth(1)
-                .layoutWeight(1)
-                .onClick(() => { this.connType = item.type; })
-            }, (item: RadioConnTypeOption) => item.type)
-          }
-          .width('100%')
-
-          // 蓝牙配置
-          if (this.connType === ConnectionType.BLUETOOTH) {
-            TextInput({ text: this.btDeviceId, placeholder: '蓝牙设备 MAC 地址（如 11:22:33:44:55:66）' })
-              .onChange((v: string) => { this.btDeviceId = v; })
-              .width('100%')
-            Text('需要先在系统设置中配对蓝牙串口适配器').fontSize(11).fontColor($r('app.color.text_secondary'))
-          }
-
-          // WiFi 配置
-          if (this.connType === ConnectionType.WIFI) {
-            Row({ space: 10 }) {
-              TextInput({ text: this.wifiHost, placeholder: '电台 IP 地址' })
-                .onChange((v: string) => { this.wifiHost = v; })
-                .layoutWeight(1)
-              TextInput({ text: this.wifiPort, placeholder: '端口' })
-                .type(InputType.Number)
-                .onChange((v: string) => { this.wifiPort = v; })
-                .width(80)
-            }
-            .width('100%')
-            Text('IC-705 默认端口 50001，确保手机和电台在同一 WiFi 网络').fontSize(11).fontColor($r('app.color.text_secondary'))
-          }
-
-          // USB 说明
-          if (this.connType === ConnectionType.USB) {
-            Text('通过 OTG 线连接电台 USB 口，插入后会自动请求权限').fontSize(11).fontColor($r('app.color.text_secondary'))
-            Text('推荐使用 CDC-ACM 类设备（如 IC-7300/IC-705 内置声卡）').fontSize(11).fontColor($r('app.color.text_secondary'))
-          }
-
-          Button('保存配置')
-            .height(32).fontSize(12)
-            .backgroundColor($r('app.color.success_strong'))
-            .onClick(() => { this.saveConfigs(); })
-        }
-        .width('100%')
-        .padding(14)
-        .borderRadius(12)
-        .backgroundColor($r('app.color.card_bg'))
-        .alignItems(HorizontalAlign.Start)
-
-        // ===== CAT 控制（连接后可用） =====
-        if (this.connected) {
-          Column({ space: 10 }) {
+        // ===== CAT 控制 =====
+        Column({ space: 12 }) {
+          Row() {
             Text('CAT 控制')
               .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-
-            // 频率控制
-            Row({ space: 10 }) {
-              TextInput({ text: this.freqMHz, placeholder: '频率 MHz' })
-                .type(InputType.NUMBER_DECIMAL)
-                .onChange((v: string) => { this.freqMHz = v; })
-                .layoutWeight(1)
-              Button('设置')
-                .height(36).fontSize(12)
-                .backgroundColor($r('app.color.accent'))
-                .onClick(() => { this.setFreq(); })
-            }
-            .width('100%')
-
-            // 模式控制
-            Row({ space: 10 }) {
-              Select(MODES.map((m: string): SelectOption => { return { value: m }; }))
-                .selected(this.modeIndex)
-                .value(MODES[this.modeIndex])
-                .onSelect((idx: number) => { this.modeIndex = idx; })
-                .layoutWeight(1)
-              Button('设置')
-                .height(36).fontSize(12)
-                .backgroundColor($r('app.color.accent'))
-                .onClick(() => { this.setMode(); })
-            }
-            .width('100%')
-
-            // PTT 控制
-            Button(this.pttOn ? '🔴 PTT ON — 点击停止发射' : 'PTT 发射')
-              .width('100%')
-              .height(48)
-              .fontSize(16)
-              .backgroundColor(this.pttOn ? $r('app.color.danger') : $r('app.color.success_strong'))
-              .onClick(() => { this.togglePTT(); })
+            Blank()
+            Button('刷新')
+              .height(26).fontSize(11)
+              .backgroundColor($r('app.color.fill_bg'))
+              .fontColor($r('app.color.text_secondary'))
+              .onClick(() => { this.refreshState(); })
           }
           .width('100%')
-          .padding(14)
-          .borderRadius(12)
-          .backgroundColor($r('app.color.card_bg'))
-          .alignItems(HorizontalAlign.Start)
-        }
 
-        // ===== 快速频率按钮 =====
-        if (this.connected) {
-          Column({ space: 8 }) {
+          // 频率输入
+          Row({ space: 8 }) {
+            TextInput({ text: this.freqMHz, placeholder: '频率 MHz' })
+              .type(InputType.NUMBER_DECIMAL)
+              .fontFamily('monospace')
+              .onChange((v: string) => { this.freqMHz = v; })
+              .layoutWeight(1)
+            Button('设置')
+              .height(40).fontSize(12)
+              .backgroundColor($r('app.color.accent'))
+              .enabled(this.connected)
+              .onClick(() => { this.applyManualFreq(); })
+          }
+          .width('100%')
+
+          // 波段快捷
+          Column({ space: 6 }) {
             Text('常用 FT8 频率')
-              .fontSize(13).fontColor($r('app.color.text_secondary'))
-            Row({ space: 6 }) {
-              ForEach(QUICK_FREQS, (item: RadioQuickFreq) => {
-                Button(item.label)
-                  .height(28).fontSize(11)
+              .fontSize(11).fontColor($r('app.color.text_secondary'))
+            Scroll() {
+              Row({ space: 6 }) {
+                ForEach(QUICK_FREQS, (item: RadioQuickFreq) => {
+                Text(item.label)
+                  .fontSize(11)
+                  .fontColor(this.freqMHz === item.freq ? '#ffffff' : $r('app.color.text_secondary'))
                   .backgroundColor(this.freqMHz === item.freq ? $r('app.color.accent') : $r('app.color.fill_bg'))
+                  .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                  .borderRadius(10)
                   .onClick(() => {
-                    this.freqMHz = item.freq;
-                    this.setFreq();
+                    if (this.connected) {
+                      this.applyFreq(parseFloat(item.freq));
+                    } else {
+                      this.freqMHz = item.freq;
+                    }
                   })
-              }, (item: RadioQuickFreq) => item.label)
+                }, (item: RadioQuickFreq) => item.label)
+              }
+              .width('100%')
             }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
             .width('100%')
+            .height(32)
+          }
+
+          // 模式
+          Row({ space: 8 }) {
+            Select(MODES.map((m: RadioMode): SelectOption => { return { value: m.toString() }; }))
+              .selected(this.modeIndex)
+              .value(MODES[this.modeIndex].toString())
+              .onSelect((idx: number) => { this.modeIndex = idx; })
+              .layoutWeight(1)
+            Button('应用')
+              .height(40).fontSize(12)
+              .backgroundColor($r('app.color.accent'))
+              .enabled(this.connected)
+              .onClick(() => { this.applyMode(); })
+            Row({ space: 4 }) {
+              Toggle({ type: ToggleType.Switch, isOn: this.dataMode })
+                .onChange(() => { this.toggleDataMode(); })
+              Text('DATA').fontSize(11).fontColor($r('app.color.text_secondary'))
+            }
           }
           .width('100%')
-          .padding(12)
-          .backgroundColor($r('app.color.card_bg'))
-          .borderRadius(10)
-          .alignItems(HorizontalAlign.Start)
+
+          // PTT
+          Button(this.pttOn ? '● 正在发射 — 点击停止' : 'PTT 发射')
+            .width('100%')
+            .height(54)
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .backgroundColor(this.pttOn ? $r('app.color.danger') : $r('app.color.success_strong'))
+            .enabled(this.connected)
+            .onClick(() => { this.togglePtt(); })
         }
+        .width('100%')
+        .padding(16)
+        .borderRadius(16)
+        .backgroundColor($r('app.color.card_bg'))
+        .alignItems(HorizontalAlign.Start)
 
         // ===== 记忆频道 =====
         Column({ space: 10 }) {
-          Row() {
+          Row({ space: 8 }) {
             Text('记忆频道')
               .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
             Text(this.channels.length.toString() + ' 个')
-              .fontSize(12).fontColor($r('app.color.text_secondary'))
-              .margin({ left: 8 })
+              .fontSize(11).fontColor($r('app.color.text_secondary'))
             Blank()
             Button('+ 新建')
-              .height(28).fontSize(11)
+              .height(26).fontSize(11)
               .backgroundColor($r('app.color.success_strong'))
               .onClick(() => { this.openEditor(null); })
           }
           .width('100%')
 
-          // 分组选择
           Scroll() {
             Row({ space: 6 }) {
               ForEach(MemoryChannelService.getGroups(this.channels), (g: string, idx: number) => {
                 Text(g)
-                  .fontSize(12)
+                  .fontSize(11)
                   .fontColor(this.selectedGroup === idx ? '#ffffff' : $r('app.color.text_secondary'))
                   .backgroundColor(this.selectedGroup === idx ? $r('app.color.accent') : $r('app.color.fill_bg'))
                   .padding({ top: 4, bottom: 4, left: 10, right: 10 })
-                  .borderRadius(12)
+                  .borderRadius(10)
                   .onClick(() => {
                     this.selectedGroup = idx;
                     this.updateFiltered();
@@ -506,39 +630,26 @@ export struct RadioPage {
           .scrollable(ScrollDirection.Horizontal)
           .scrollBar(BarState.Off)
           .width('100%')
-          .height(30)
+          .height(28)
 
-          // 频道列表
           if (this.filteredChannels.length > 0) {
-            Column({ space: 4 }) {
+            Column({ space: 6 }) {
               ForEach(this.filteredChannels, (ch: MemoryChannel) => {
                 Row({ space: 8 }) {
-                  Column() {
+                  Column({ space: 1 }) {
                     Text(ch.name)
                       .fontSize(13).fontColor($r('app.color.text_primary'))
-                    Text(MemoryChannelService.formatFreq(ch.freqMHz) + '  ' + ch.mode + (ch.band !== '---' ? '  ' + ch.band : ''))
-                      .fontSize(11).fontColor($r('app.color.text_secondary'))
+                    Text(MemoryChannelService.formatFreq(ch.freqMHz) + '  ' + ch.mode +
+                      (ch.band !== '---' ? '  ' + ch.band : ''))
+                      .fontSize(10).fontColor($r('app.color.text_secondary'))
                       .fontFamily('monospace')
                   }
                   .alignItems(HorizontalAlign.Start)
                   .layoutWeight(1)
-
-                  if (ch.note !== '') {
-                    Text(ch.note)
-                      .fontSize(10).fontColor($r('app.color.text_tertiary'))
-                      .maxLines(1)
-                  }
-
                   Button('切换')
                     .height(24).fontSize(10)
                     .backgroundColor($r('app.color.accent'))
                     .onClick(() => { this.recallChannel(ch); })
-
-                  Button('编辑')
-                    .height(24).fontSize(10)
-                    .backgroundColor($r('app.color.border'))
-                    .onClick(() => { this.openEditor(ch); })
-
                   Button('删除')
                     .height(24).fontSize(10)
                     .backgroundColor($r('app.color.danger'))
@@ -547,84 +658,73 @@ export struct RadioPage {
                 .width('100%')
                 .padding(8)
                 .backgroundColor($r('app.color.page_bg'))
-                .borderRadius(6)
+                .borderRadius(8)
+                .onClick(() => { this.openEditor(ch); })
               }, (ch: MemoryChannel) => ch.id.toString())
             }
           } else {
             Text('暂无频道，点击「新建」添加')
-              .fontSize(12).fontColor($r('app.color.text_tertiary'))
+              .fontSize(11).fontColor($r('app.color.text_tertiary'))
+          }
+
+          if (this.showChannelEditor) {
+            Column({ space: 8 }) {
+              Text(this.editingId > 0 ? '编辑频道' : '新建频道')
+                .fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+              TextInput({ text: this.editName, placeholder: '频道名称（如 20m FT8）' })
+                .fontSize(12)
+                .onChange((v: string) => { this.editName = v; })
+              Row({ space: 8 }) {
+                TextInput({ text: this.editFreq, placeholder: '频率 MHz' })
+                  .type(InputType.NUMBER_DECIMAL)
+                  .fontSize(12).layoutWeight(1)
+                  .onChange((v: string) => { this.editFreq = v; })
+                Select(MODES.map((m: RadioMode): SelectOption => { return { value: m.toString() }; }))
+                  .selected(this.editModeIdx)
+                  .value(MODES[this.editModeIdx].toString())
+                  .onSelect((idx: number) => { this.editModeIdx = idx; })
+                  .width(100)
+              }
+              .width('100%')
+              TextInput({ text: this.editNote, placeholder: '备注（可选）' })
+                .fontSize(12)
+                .onChange((v: string) => { this.editNote = v; })
+              Row({ space: 8 }) {
+                Button('取消')
+                  .height(34).fontSize(12).layoutWeight(1)
+                  .backgroundColor($r('app.color.fill_bg'))
+                  .fontColor($r('app.color.text_primary'))
+                  .onClick(() => { this.showChannelEditor = false; })
+                Button('保存')
+                  .height(34).fontSize(12).layoutWeight(1)
+                  .backgroundColor($r('app.color.success_strong'))
+                  .onClick(() => { this.saveChannel(); })
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .padding(12)
+            .borderRadius(12)
+            .backgroundColor($r('app.color.fill_bg'))
           }
         }
         .width('100%')
-        .padding(14)
-        .borderRadius(12)
+        .padding(16)
+        .borderRadius(16)
         .backgroundColor($r('app.color.card_bg'))
         .alignItems(HorizontalAlign.Start)
 
-        // ===== 频道编辑器（模态） =====
-        if (this.showChannelEditor) {
-          Column({ space: 10 }) {
-            Text(this.editingId > 0 ? '编辑频道' : '新建频道')
-              .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-
-            TextInput({ text: this.editName, placeholder: '频道名称（如 20m FT8）' })
-              .fontSize(13)
-              .backgroundColor($r('app.color.fill_bg'))
-              .fontColor($r('app.color.text_primary'))
-              .onChange((v: string) => { this.editName = v; })
-
-            Row({ space: 8 }) {
-              TextInput({ text: this.editFreq, placeholder: '频率 MHz' })
-                .type(InputType.NUMBER_DECIMAL)
-                .fontSize(13)
-                .backgroundColor($r('app.color.fill_bg'))
-                .fontColor($r('app.color.text_primary'))
-                .layoutWeight(1)
-                .onChange((v: string) => { this.editFreq = v; })
-              Select(MODES.map((m: string): SelectOption => { return { value: m }; }))
-                .selected(this.editModeIdx)
-                .value(MODES[this.editModeIdx])
-                .onSelect((idx: number) => { this.editModeIdx = idx; })
-                .width(90)
-            }
-            .width('100%')
-
-            TextInput({ text: this.editNote, placeholder: '备注（可选）' })
-              .fontSize(13)
-              .backgroundColor($r('app.color.fill_bg'))
-              .fontColor($r('app.color.text_primary'))
-              .onChange((v: string) => { this.editNote = v; })
-
-            Row({ space: 10 }) {
-              Button('取消')
-                .height(36).fontSize(13)
-                .backgroundColor($r('app.color.border'))
-                .layoutWeight(1)
-                .onClick(() => { this.showChannelEditor = false; })
-              Button('保存')
-                .height(36).fontSize(13)
-                .backgroundColor($r('app.color.success_strong'))
-                .layoutWeight(1)
-                .onClick(() => { this.saveChannel(); })
-            }
-            .width('100%')
-          }
-          .width('100%')
-          .padding(14)
-          .borderRadius(12)
-          .backgroundColor($r('app.color.card_bg'))
-        }
-
         Text('⚠ 发射功能仅供持照业余无线电操作员使用，请遵守当地无线电法规')
-          .fontSize(11).fontColor($r('app.color.warning'))
+          .fontSize(11)
+          .fontColor($r('app.color.warning'))
       }
       .padding(16)
     }
     .width('100%')
     .height('100%')
+    .backgroundColor($r('app.color.page_bg'))
   }
 }
-
 
 @Builder
 export function RadioBuilder() {

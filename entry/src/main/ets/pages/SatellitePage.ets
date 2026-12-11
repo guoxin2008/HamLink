@@ -9,7 +9,7 @@ import { LocationService } from '../common/LocationService';
 import { gridToLatLng } from '../common/GridLocator';
 import { RadioManager } from '../common/RadioManager';
 import { CatService, RadioMode } from '../common/CatService';
-import { ConnectionType } from '../common/RadioConnection';
+import { IcomWlanConfig } from '../common/IcomWlanService';
 import { common } from '@kit.AbilityKit';
 import { I18n } from '../common/I18n';
 
@@ -90,17 +90,16 @@ export struct SatellitePage {
   private async startCatTracking(): Promise<void> {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     try {
-      const configs = await RadioManager.loadAllConfigs(ctx);
+      const conn: IcomWlanConfig = await RadioManager.loadConfig(ctx);
       // 预检电台连接配置，未配置时给出明确引导而非笼统的「电台连接失败」
-      if (configs.conn.type === ConnectionType.NONE
-        || (configs.conn.type === ConnectionType.WIFI && configs.conn.wifiHost === '')) {
+      if (conn.host.trim() === '') {
         this.getUIContext().getPromptAction().showToast({
           message: '尚未配置电台连接，请先在「电台控制」页配置并连接电台'
         });
         return;
       }
-      this.mgr.setRadioConfig(configs.radio);
-      const ok = await this.mgr.connect(configs.conn);
+      this.mgr.setRadioConfig({ model: conn.model, civAddress: conn.civAddress });
+      const ok = await this.mgr.connect(conn);
       if (!ok) {
         this.radioConnected = false;
         this.getUIContext().getPromptAction().showToast({
