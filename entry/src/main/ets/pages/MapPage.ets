@@ -34,6 +34,8 @@ export struct MapPage {
   @State showTerminator: boolean = true;
   @State selectedSat: number = 0;
   @State resetKey: number = 0;
+  /** 地图最大高度（随视口高度自适应，保证底部控件避让导航条 ≥ 28vp） */
+  @State mapMaxH: number = 420;
 
   aboutToAppear(): void {
     this.init();
@@ -56,18 +58,19 @@ export struct MapPage {
   }
 
   build() {
-    Column({ space: 10 }) {
-      Row() {
-        Blank()
-        Button('复位视图')
-          .height(32)
-          .margin({ right: 8 })
-          .onClick(() => { this.resetKey++; })
-        Button('刷新')
-          .height(32)
-          .onClick(() => { this.init(); })
-      }
-      .width('100%')
+    Scroll() {
+      Column({ space: 10 }) {
+        Row() {
+          Blank()
+          Button('复位视图')
+            .height(32)
+            .margin({ right: 8 })
+            .onClick(() => { this.resetKey++; })
+          Button('刷新')
+            .height(32)
+            .onClick(() => { this.init(); })
+        }
+        .width('100%')
 
       // 图层切换
       Row({ space: 10 }) {
@@ -156,7 +159,7 @@ export struct MapPage {
           }
         })
           .width('100%')
-          .constraintSize({ maxWidth: 900 })
+          .constraintSize({ maxWidth: 900, maxHeight: this.mapMaxH })
           .alignSelf(ItemAlign.Center)
           .borderRadius(12)
           .clip(true)
@@ -205,10 +208,23 @@ export struct MapPage {
           .alignItems(HorizontalAlign.Start)
         }
       }
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 12, bottom: 32 })
     }
-    .padding(16)
     .width('100%')
     .height('100%')
+    .scrollBar(BarState.Off)
+    .align(Alignment.TopStart)
+    .edgeEffect(EdgeEffect.Spring)
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const vh = newArea.height;
+      if (typeof vh === 'number' && vh > 0) {
+        // 视口高度 - 顶部控件区(≈146vp) - 最小避让(44vp)，保证 Canvas 底边距导航条 ≥ 28vp
+        // 底部提示/图例允许落入折叠线下方，由 Scroll 承载
+        this.mapMaxH = Math.max(120, vh - 190);
+      }
+    })
   }
 }
 
