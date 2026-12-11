@@ -64,12 +64,12 @@ export struct CategoryPage {
             .width('100%')
           }
           .width('100%')
+          .constraintSize({ maxWidth: 860 })
+          .alignSelf(ItemAlign.Center)
         }, (g: FeatureGroup) => g.title + this.appLang)
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 12, bottom: 32 })
-      .constraintSize({ maxWidth: 860 })
-      .alignSelf(ItemAlign.Center)
     }
     .width('100%')
     .height('100%')
