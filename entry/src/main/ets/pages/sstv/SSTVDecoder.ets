@@ -7,6 +7,8 @@ import { image } from '@kit.ImageKit';
 import { PromptAction } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { abilityAccessCtrl, Permissions } from '@kit.AbilityKit';
+import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
 
 const SAMPLE_RATE = 44100;
 const FFT_SIZE = 512;
@@ -1551,6 +1553,36 @@ export struct sstv_decoder {
     this.renderPreview();
   }
 
+  /** 保存当前解码图像到相册（SaveButton 已获取临时授权后调用） */
+  private async savePreview(): Promise<void> {
+    if (this.previewImage === undefined) {
+      return;
+    }
+    let packer: image.ImagePacker | null = null;
+    try {
+      packer = image.createImagePacker();
+      const opts: image.PackingOption = { format: 'image/jpeg', quality: 95 };
+      const data: ArrayBuffer = await packer.packToData(this.previewImage, opts);
+      const helper = photoAccessHelper.getPhotoAccessHelper(this.context);
+      const uri = await helper.createAsset(photoAccessHelper.PhotoType.IMAGE, 'jpg');
+      const file = await fs.open(uri, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE);
+      await fs.write(file.fd, data);
+      await fs.close(file.fd);
+      this.promptAction.showToast({ message: '已保存至相册' });
+    } catch (e) {
+      const errorMsg = e instanceof Error ? e.message : String(e);
+      this.promptAction.showToast({ message: '保存失败: ' + errorMsg });
+    } finally {
+      if (packer !== null) {
+        try {
+          packer.release();
+        } catch (_eRel) {
+          // 忽略
+        }
+      }
+    }
+  }
+
   // ==================== 手动模式 ====================
 
   private showManualModePicker(): void {
@@ -1651,6 +1683,21 @@ export struct sstv_decoder {
                 .objectFit(ImageFit.Contain)
                 .backgroundColor($r('sys.color.background_secondary'))
                 .borderRadius(8)
+
+              // 保存到相册（安全控件临时授权，无需权限声明）
+              Row() {
+                Blank()
+                SaveButton({ icon: SaveIconStyle.FULL_FILLED, text: SaveDescription.SAVE })
+                  .height(36)
+                  .onClick(async (_event: ClickEvent, result: SaveButtonOnClickResult) => {
+                    if (result === SaveButtonOnClickResult.SUCCESS) {
+                      await this.savePreview();
+                    } else {
+                      this.promptAction.showToast({ message: '未获得保存授权' });
+                    }
+                  })
+              }
+              .width('100%')
             } else {
               Column() {
                 Text('等待解码...')

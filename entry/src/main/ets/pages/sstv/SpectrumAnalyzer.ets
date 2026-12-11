@@ -38,6 +38,10 @@ const SAMPLES_PER_BIT = VIS_BIT_DURATION_MS * SAMPLE_RATE / 1000; // 30ms × 441
 // 环形缓冲区大小（需要容纳至少一个完整 VIS 周期 ≈ 300ms 的样本）
 const SAMPLE_BUFFER_SIZE = 16384;
 
+// 频谱刷新频率选项（毫秒）
+const REFRESH_LABELS: string[] = ['5 帧/秒', '10 帧/秒', '20 帧/秒'];
+const REFRESH_MS: number[] = [200, 100, 50];
+
 // ==================== FFT 实现 ====================
 
 class FFT {
@@ -640,6 +644,9 @@ export struct spectrum_analyzer {
   @State fftCount: number = 0;
   @State detectedPeaks: DetectedPeak[] = [];
   @State visResults: VISDecodeResult[] = [];
+  /** 刷新频率（毫秒，可调：200/100/50） */
+  @State refreshMs: number = 100;
+  @State refreshIdx: number = 1;
 
   // Canvas 上下文
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
@@ -650,7 +657,9 @@ export struct spectrum_analyzer {
 
   // 帧率控制
   private lastDrawTime: number = 0;
-  private readonly DRAW_INTERVAL: number = 50; // 20fps
+  /** 采集但未上屏的累计值（每帧统一提交一次状态，避免每个音频回调都触发 UI 刷新） */
+  private samplesAcc: number = 0;
+  private fftAcc: number = 0;
 
   // ==================== 权限 ====================
 
@@ -677,21 +686,26 @@ export struct spectrum_analyzer {
     this.analyzer.reset();
     this.sampleCount = 0;
     this.fftCount = 0;
+    this.samplesAcc = 0;
+    this.fftAcc = 0;
     this.detectedPeaks = [];
     this.visResults = [];
 
     this.analyzer.onDataUpdated = () => {
+      // 仅按设定的刷新频率提交状态并重绘；其余回调只累加计数
+      this.fftAcc++;
+      const now = Date.now();
+      if (now - this.lastDrawTime < this.refreshMs) {
+        return;
+      }
+      this.lastDrawTime = now;
       this.peakFreq = this.analyzer.latestPeakFreq;
       this.peakPower = this.analyzer.latestPeakPower;
-      this.fftCount++;
+      this.fftCount = this.fftAcc;
+      this.sampleCount = this.samplesAcc;
       this.detectedPeaks = this.analyzer.detectedPeaks;
       this.visResults = this.analyzer.visResults;
-
-      const now = Date.now();
-      if (now - this.lastDrawTime >= this.DRAW_INTERVAL) {
-        this.lastDrawTime = now;
-        this.drawSpectrumCanvas();
-      }
+      this.drawSpectrumCanvas();
     };
 
     try {
@@ -714,7 +728,7 @@ export struct spectrum_analyzer {
 
       this.audioCapturer.on('readData', (buffer: ArrayBuffer) => {
         const pcm = new Int16Array(buffer);
-        this.sampleCount += pcm.length;
+        this.samplesAcc += pcm.length;
         this.analyzer.processSamples(pcm);
       });
 
@@ -904,8 +918,11 @@ export struct spectrum_analyzer {
 
   build() {
     NavDestination() {
-      Column({ space: 8 }) {
-        // 峰值频率大字
+      Column({ space: 0 }) {
+        // 可滚动内容区
+        Scroll() {
+          Column({ space: 8 }) {
+            // 峰值频率大字
         Row() {
           Column() {
             Text('峰值频率')
@@ -1069,36 +1086,62 @@ export struct spectrum_analyzer {
           }
         }
         .width('100%')
-
-        // 控制面板
-        Row({ space: 12 }) {
-          Button(this.isListening ? '停止' : '开始采集')
-            .width('40%')
-            .height(44)
-            .fontSize(16)
-            .fontWeight(FontWeight.Medium)
-            .backgroundColor(this.isListening ? '#FF4444' : '#007DFF')
-            .onClick(() => {
-              if (this.isListening) {
-                this.stopListening();
-              } else {
-                this.startListening();
-              }
-            })
-
-          Column({ space: 2 }) {
-            Text(`FFT: ${FFT_SIZE} (${(SAMPLE_RATE / FFT_SIZE).toFixed(1)}Hz) | 步进: ${HOP_SIZE} (${(HOP_SIZE * 1000 / SAMPLE_RATE).toFixed(1)}ms)`)
-              .fontSize(9)
-              .fontColor($r('sys.color.font_secondary'))
-            Text(`范围: ${MIN_FREQ}-${MAX_FREQ}Hz | 样本: ${this.sampleCount}`)
-              .fontSize(9)
-              .fontColor($r('sys.color.font_secondary'))
           }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.End)
+          .width('100%')
+          .padding({ bottom: 12 })
+        }
+        .layoutWeight(1)
+        .width('100%')
+        .scrollBar(BarState.Off)
+        .align(Alignment.TopStart)
+
+        // ===== 固定底部控制栏（不随内容滚动） =====
+        Column({ space: 6 }) {
+          Row({ space: 12 }) {
+            Button(this.isListening ? '停止' : '开始采集')
+              .width('55%')
+              .height(44)
+              .fontSize(16)
+              .fontWeight(FontWeight.Medium)
+              .backgroundColor(this.isListening ? '#FF4444' : '#007DFF')
+              .onClick(() => {
+                if (this.isListening) {
+                  this.stopListening();
+                } else {
+                  this.startListening();
+                }
+              })
+
+            Row({ space: 6 }) {
+              Text('刷新')
+                .fontSize(12)
+                .fontColor($r('sys.color.font_secondary'))
+              Select(REFRESH_LABELS.map((l: string): SelectOption => {
+                return { value: l };
+              }))
+                .selected(this.refreshIdx)
+                .value(REFRESH_LABELS[this.refreshIdx])
+                .height(32)
+                .onSelect((idx: number) => {
+                  this.refreshIdx = idx;
+                  this.refreshMs = REFRESH_MS[idx];
+                })
+                .layoutWeight(1)
+            }
+            .layoutWeight(1)
+          }
+          .width('100%')
+
+          Text(`FFT: ${FFT_SIZE} (${(SAMPLE_RATE / FFT_SIZE).toFixed(1)}Hz) | 步进: ${HOP_SIZE} (${(HOP_SIZE * 1000 / SAMPLE_RATE).toFixed(1)}ms) | 范围: ${MIN_FREQ}-${MAX_FREQ}Hz | 样本: ${this.sampleCount}`)
+            .fontSize(9)
+            .fontColor($r('sys.color.font_secondary'))
+            .width('100%')
+            .textAlign(TextAlign.Start)
         }
         .width('100%')
         .padding({ left: 16, right: 16, top: 8, bottom: 12 })
+        .backgroundColor($r('sys.color.background_primary'))
+        .border({ width: { top: 1 }, color: '#22304a' })
       }
       .width('100%')
       .height('100%')
