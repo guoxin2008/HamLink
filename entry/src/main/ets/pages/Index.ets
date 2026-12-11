@@ -1,8 +1,8 @@
 /**
- * HamLink 主入口（v0.8 底部标签导航）
- * Navigation 承载路由栈；首页内容改为 5 个底部 Tab：
+ * HamLink 主入口（v0.8 底部标签导航 · 自适应版）
+ * Navigation 承载路由栈；首页内容为 5 个底部 Tab：
  * 首页（仪表盘）/ 通联 / 观测 / 记录 / 更多
- * 功能页仍按名称推入各页 NavDestination（router_map.json）
+ * 标签栏自定义绘制：手机全宽均分，平板/折叠屏/2in1 限宽 720vp 居中，避免超宽屏上标签过度分散
  */
 import { HomePage } from './HomePage';
 import { CategoryPage } from './CategoryPage';
@@ -18,6 +18,7 @@ struct Index {
   @State ready: boolean = false;
   @State privacyAgreed: boolean = false;
   @State currentTab: number = 0;
+  private tabsCtl: TabsController = new TabsController();
 
   aboutToAppear(): void {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -44,7 +45,15 @@ struct Index {
     ctx.terminateSelf();
   }
 
-  /** 底部标签项（图标 + 文字，选中态高亮） */
+  private switchTab(idx: number): void {
+    if (idx === this.currentTab) {
+      return;
+    }
+    this.currentTab = idx;
+    this.tabsCtl.changeIndex(idx);
+  }
+
+  /** 底部标签项（等宽均分，选中态高亮） */
   @Builder
   tabBarItem(idx: number, icon: string, label: string) {
     Column({ space: 2 }) {
@@ -53,53 +62,71 @@ struct Index {
         .opacity(this.currentTab === idx ? 1 : 0.5)
       Text(label)
         .fontSize(10)
+        .maxLines(1)
         .fontWeight(this.currentTab === idx ? FontWeight.Medium : FontWeight.Normal)
         .fontColor(this.currentTab === idx ? $r('app.color.accent') : $r('app.color.text_secondary'))
     }
-    .width('100%')
+    .layoutWeight(1)
     .height(56)
     .justifyContent(FlexAlign.Center)
+    .onClick(() => {
+      this.switchTab(idx);
+    })
   }
 
   build() {
     Stack() {
       Navigation(this.index) {
-        Tabs({ barPosition: BarPosition.End }) {
-          TabContent() {
-            HomePage()
-          }
-          .tabBar(this.tabBarItem(0, '🏠', '首页'))
+        Column() {
+          Tabs({ barPosition: BarPosition.End, controller: this.tabsCtl }) {
+            TabContent() {
+              HomePage()
+            }
 
-          TabContent() {
-            CategoryPage({ category: 'comm' })
-          }
-          .tabBar(this.tabBarItem(1, '📡', '通联'))
+            TabContent() {
+              CategoryPage({ category: 'comm' })
+            }
 
-          TabContent() {
-            CategoryPage({ category: 'obs' })
-          }
-          .tabBar(this.tabBarItem(2, '🌍', '观测'))
+            TabContent() {
+              CategoryPage({ category: 'obs' })
+            }
 
-          TabContent() {
-            CategoryPage({ category: 'record' })
-          }
-          .tabBar(this.tabBarItem(3, '📒', '记录'))
+            TabContent() {
+              CategoryPage({ category: 'record' })
+            }
 
-          TabContent() {
-            CategoryPage({ category: 'more' })
+            TabContent() {
+              CategoryPage({ category: 'more' })
+            }
           }
-          .tabBar(this.tabBarItem(4, '🧰', '更多'))
+          .width('100%')
+          .layoutWeight(1)
+          .barHeight(0)
+          .scrollable(false)
+          .onChange((idx: number) => {
+            this.currentTab = idx;
+          })
+
+          // ===== 自适应底部标签栏（手机全宽均分，宽屏限宽居中） =====
+          Column() {
+            Row() {
+              this.tabBarItem(0, '🏠', '首页')
+              this.tabBarItem(1, '📡', '通联')
+              this.tabBarItem(2, '🌍', '观测')
+              this.tabBarItem(3, '📒', '记录')
+              this.tabBarItem(4, '🧰', '更多')
+            }
+            .width('100%')
+            .constraintSize({ maxWidth: 720 })
+            .height(56)
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Center)
+          .backgroundColor($r('app.color.page_bg'))
+          .border({ width: { top: 1 }, color: $r('app.color.border') })
         }
         .width('100%')
         .height('100%')
-        .barHeight(60)
-        .barMode(BarMode.Fixed)
-        .scrollable(false)
-        .backgroundColor($r('app.color.page_bg'))
-        .barBackgroundColor($r('app.color.page_bg'))
-        .onChange((idx: number) => {
-          this.currentTab = idx;
-        })
       }
       .mode(NavigationMode.Stack)
       .hideTitleBar(true)
