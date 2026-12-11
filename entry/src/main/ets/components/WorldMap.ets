@@ -249,6 +249,8 @@ export struct WorldMapCanvas {
   @Prop @Watch('onDataChanged') resetKey: number = 0;
   /** 点击数据点回调（未命中返回 null） */
   onPointTap: (p: MapPoint | null) => void = (_p: MapPoint | null) => {};
+  /** 是否开启手势交互（首页预览卡传 false：不抢占外层滚动、不逐帧重绘） */
+  @Prop interactive: boolean = true;
 
   private satellites: Satellite[] = [];
   private allPoints: MapPoint[] = [];
@@ -459,6 +461,9 @@ export struct WorldMapCanvas {
   // ==================== 手势 ====================
 
   private applyPan(offXVp: number, offYVp: number): void {
+    if (!this.interactive) {
+      return;
+    }
     const d = this.density();
     this.cx = this.panStartCx - offXVp * d / this.zoom;
     this.cy = this.panStartCy - offYVp * d / this.zoom;
@@ -486,6 +491,9 @@ export struct WorldMapCanvas {
   }
 
   private applyPinch(scale: number, vpX: number, vpY: number): void {
+    if (!this.interactive) {
+      return;
+    }
     let target = this.pinchStartZoom * scale;
     if (target < 1) {
       target = 1;
@@ -510,6 +518,9 @@ export struct WorldMapCanvas {
 
   /** 点击查找最近数据点（含双击放大判定） */
   private handleTap(vpX: number, vpY: number): void {
+    if (!this.interactive) {
+      return;
+    }
     if (this.tapSuppress) {
       return;
     }
@@ -1134,12 +1145,15 @@ export struct WorldMapCanvas {
         this.resolveThemeColors();
         this.redraw();
       })
-      .onAreaChange((_oldArea: Area, newArea: Area) => {
+      .onAreaChange((oldArea: Area, newArea: Area) => {
         const wv = newArea.width;
         if (typeof wv === 'number') {
           this.vpWidth = wv;
         }
-        this.redraw();
+        // 仅尺寸变化时重绘；滚动只改变位置，位置变化不得触发全量重绘（否则每帧重绘导致滚动卡死）
+        if (oldArea.width !== newArea.width || oldArea.height !== newArea.height) {
+          this.redraw();
+        }
       })
       .onVisibleAreaChange([0.0, 1.0], (visible: boolean, _ratio: number) => {
         // 仅记录可见性用于定时器节流；不在滚动进出视口时触发重绘（避免滚动卡顿）
@@ -1171,5 +1185,8 @@ export struct WorldMapCanvas {
           this.handleTap(e.touches[0].x, e.touches[0].y);
         }
       })
+      // 预览态（interactive=false）：不参与命中测试，触摸直接交给外层滚动容器，
+      // 避免地图 Pan 手势抢占页面滑动并触发逐帧全量重绘
+      .hitTestBehavior(this.interactive ? HitTestMode.Default : HitTestMode.None)
   }
 }

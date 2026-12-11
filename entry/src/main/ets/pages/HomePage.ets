@@ -201,7 +201,8 @@ export struct HomePage {
             showLegend: false,
             homeLat: this.homeLat,
             homeLon: this.homeLon,
-            homeGrid: this.homeGrid
+            homeGrid: this.homeGrid,
+            interactive: false
           })
             .width('100%')
             .borderRadius(10)
