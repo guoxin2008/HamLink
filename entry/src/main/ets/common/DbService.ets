@@ -40,8 +40,26 @@ const ALL_COLUMNS = [
 
 export class DbService {
 
-  /** 获取/初始化数据库 */
+  /** 进程内 store 单例（schema 迁移仅首次建库时执行一次） */
+  private static storePromise: Promise<relationalStore.RdbStore> | null = null;
+  /** QSO 全表内存缓存（任何写操作后失效；读侧返回浅拷贝防止外部改坏缓存） */
+  private static qsoCache: QsoFull[] | null = null;
+
+  /** 获取/初始化数据库（单例，避免重复迁移） */
   static async getStore(ctx: common.UIAbilityContext): Promise<relationalStore.RdbStore> {
+    if (DbService.storePromise !== null) {
+      return DbService.storePromise;
+    }
+    DbService.storePromise = DbService.openStore(ctx);
+    // 打开失败时清空单例，允许下次重试
+    DbService.storePromise.catch((_e: Error): void => {
+      DbService.storePromise = null;
+    });
+    return DbService.storePromise;
+  }
+
+  /** 真正打开数据库并执行一次性迁移 */
+  private static async openStore(ctx: common.UIAbilityContext): Promise<relationalStore.RdbStore> {
     const config: relationalStore.StoreConfig = {
       name: DB_NAME,
       securityLevel: relationalStore.SecurityLevel.S1
@@ -49,6 +67,11 @@ export class DbService {
     const store = await relationalStore.getRdbStore(ctx, config);
     await DbService.migrateSchema(store);
     return store;
+  }
+
+  /** 失效 QSO 列表缓存（写操作后调用） */
+  private static invalidateQsoCache(): void {
+    DbService.qsoCache = null;
   }
 
   /** 自动迁移 schema（v0.3 基础表 → v0.4 增强表） */
@@ -83,8 +106,12 @@ export class DbService {
     }
   }
 
-  /** 读取全部 QSO 记录（按 id 倒序） */
+  /** 读取全部 QSO 记录（按 id 倒序，带内存缓存） */
   static async loadAllQsos(ctx: common.UIAbilityContext): Promise<QsoFull[]> {
+    const cached = DbService.qsoCache;
+    if (cached !== null) {
+      return cached.slice();
+    }
     const store = await DbService.getStore(ctx);
     const pred = new relationalStore.RdbPredicates('qso');
     pred.orderByDesc('id');
@@ -113,7 +140,8 @@ export class DbService {
       all.push(QsoFull.fromRow(row));
     }
     rs.close();
-    return all;
+    DbService.qsoCache = all;
+    return all.slice();
   }
 
   /** 插入一条 QSO */
@@ -141,7 +169,9 @@ export class DbService {
       'lon': input.lon,
       'sync_status': 'none'
     };
-    return await store.insert('qso', bucket);
+    const id = await store.insert('qso', bucket);
+    DbService.invalidateQsoCache();
+    return id;
   }
 
   /** 更新一条 QSO */
@@ -171,6 +201,7 @@ export class DbService {
     const pred = new relationalStore.RdbPredicates('qso');
     pred.equalTo('id', id);
     await store.update(bucket, pred);
+    DbService.invalidateQsoCache();
   }
 
   /** 删除一条 QSO */
@@ -179,6 +210,7 @@ export class DbService {
     const pred = new relationalStore.RdbPredicates('qso');
     pred.equalTo('id', id);
     await store.delete(pred);
+    DbService.invalidateQsoCache();
   }
 
   /** 更新同步状态 */
@@ -190,5 +222,6 @@ export class DbService {
       'sync_status': status
     };
     await store.update(bucket, pred);
+    DbService.invalidateQsoCache();
   }
 }

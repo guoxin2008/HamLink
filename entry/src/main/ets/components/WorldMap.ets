@@ -273,6 +273,8 @@ export struct WorldMapCanvas {
   private gcCache: GcCacheEntry[] = [];
   private workedCache: Set<string> = new Set<string>();
   private termTimer: number = -1;
+  /** 是否可见（可见性变化时暂停/恢复定时重绘） */
+  private isVisible: boolean = true;
   // 主题色（运行时解析，深色为回退值）
   private colOcean: string = '#0c1622';
   private colLand: string = '#24374d';
@@ -288,9 +290,9 @@ export struct WorldMapCanvas {
     this.satellites = SatelliteService.getSatellites();
     this.resolveThemeColors();
     this.rebuildCaches();
-    // 晨昏线随时间缓慢移动，定时刷新
+    // 晨昏线随时间缓慢移动，定时刷新（离屏时跳过，避免导航栈内多个地图空转重绘）
     this.termTimer = setInterval(() => {
-      if (this.showTerminator) {
+      if (this.showTerminator && this.isVisible) {
         this.redraw();
       }
     }, 60000);
@@ -1138,6 +1140,13 @@ export struct WorldMapCanvas {
           this.vpWidth = wv;
         }
         this.redraw();
+      })
+      .onVisibleAreaChange([0.0, 1.0], (visible: boolean, _ratio: number) => {
+        this.isVisible = visible;
+        if (visible) {
+          // 回到前台时立即补一次重绘（晨昏线可能已移动）
+          this.redraw();
+        }
       })
       .gesture(GestureGroup(GestureMode.Exclusive,
         PinchGesture({ fingers: 2 })
