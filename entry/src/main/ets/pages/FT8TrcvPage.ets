@@ -116,6 +116,8 @@ export struct FT8TrcvPage {
   @State txEnabled: boolean = false;
   @State useCat: boolean = false;
   @State radioConnected: boolean = false;
+  /** CAT 为实验功能，需在设置中开启 */
+  @StorageProp('exp_cat_enabled') @Watch('onExpCatChanged') expCat: boolean = false;
   @State audioSource: number = 0;
   @State myCall: string = '';
   @State myGrid: string = '';
@@ -145,6 +147,13 @@ export struct FT8TrcvPage {
   private canvasCtx: CanvasRenderingContext2D =
     new CanvasRenderingContext2D(new RenderingContextSettings(true));
   private canvasReady: boolean = false;
+
+  /** 关闭实验开关时停用 CAT PTT */
+  private onExpCatChanged(): void {
+    if (!this.expCat) {
+      this.useCat = false;
+    }
+  }
 
   aboutToAppear(): void {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -1246,18 +1255,20 @@ export struct FT8TrcvPage {
               })
             Text('允许发射').fontSize(10).fontColor(C_TEXT)
           }
-          Row({ space: 4 }) {
-            Toggle({ type: ToggleType.Switch, isOn: this.useCat })
-              .onChange((on: boolean) => {
-                this.useCat = on;
-                if (on) {
-                  this.radioConnected = this.mgr.isConnected();
-                  if (!this.radioConnected) {
-                    this.toast('未连接电台，CAT PTT 不可用');
+          if (this.expCat) {
+            Row({ space: 4 }) {
+              Toggle({ type: ToggleType.Switch, isOn: this.useCat })
+                .onChange((on: boolean) => {
+                  this.useCat = on;
+                  if (on) {
+                    this.radioConnected = this.mgr.isConnected();
+                    if (!this.radioConnected) {
+                      this.toast('未连接电台，CAT PTT 不可用');
+                    }
                   }
-                }
-              })
-            Text('CAT PTT').fontSize(10).fontColor(C_TEXT)
+                })
+              Text('CAT PTT').fontSize(10).fontColor(C_TEXT)
+            }
           }
         }
         .width('100%')

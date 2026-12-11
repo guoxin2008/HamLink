@@ -1,9 +1,9 @@
 # HamLink 📡
 
-**业余无线电全能工具箱** —— 一个为 HarmonyOS（鸿蒙）打造的 HAM 一站式 App，覆盖通联、观测、记录、户外激活等 21 项功能。
+**业余无线电全能工具箱** —— 一个为 HarmonyOS（鸿蒙）打造的 HAM 一站式 App，覆盖通联、观测、记录、户外激活等 24 项功能。
 
 ![HarmonyOS](https://img.shields.io/badge/HarmonyOS-NEXT%2FAPI12+-0a0a0a?logo=harmonyos)
-![Version](https://img.shields.io/badge/version-v1.0.1-blue)
+![Version](https://img.shields.io/badge/version-v1.0.2-blue)
 ![License](https://img.shields.io/badge/ft8__lib-MIT-green)
 
 ## 📸 界面预览
@@ -27,6 +27,9 @@
 | 电台控制 | CAT 串口协议连接电台，频率/模式控制 |
 | APRS | APRS-IS 连接、位置信标、附近站点与消息收发 |
 | SOTA/POTA/IOTA | 户外激活管理，积分统计与筛选 |
+| SSTV 编码 | 图片转慢扫描电视音频：Martin M1/M2、Scottie S1/S2/DX、Robot 36/72、Wrasse SC2-180、PD 50–290 全模式 |
+| SSTV 解码 | 麦克风实时接收，FFT 自动识别 VIS 头、Goertzel 逐像素还原图像，支持手动锁定模式 |
+| 频谱分析器 | 实时 FFT 频谱，验证 SSTV 同步/像素频率与信号质量 |
 
 ### 🌍 观测数据
 | 功能 | 说明 |
@@ -60,7 +63,7 @@
 ## 🎨 界面
 
 - **深浅色双主题**：跟随系统自动切换（`resources/base` + `resources/dark` 资源限定符，23 个语义化颜色 token）
-- **分组式仪表盘首页**：Navigation 路由表驱动，21 个功能页系统标题栏 + 手势返回
+- **分组式仪表盘首页**：Navigation 路由表驱动，24 个功能页系统标题栏 + 手势返回
 - **wavelog 风格通联地图**：首页内嵌世界地图（Maidenhead field 网格 + 已通联网格高亮），地图页支持缩放平移与 QSO / 大圆路径 / 昼夜晨昏线 / DX / 卫星 / 网格图层开关
 
 ## 🛠 技术栈
@@ -97,7 +100,7 @@ HamLink
 │       │   ├── ft8_napi.cpp  # FT8 NAPI 接口
 │       │   └── lotw_napi.cpp # LOTW 工具
 │       ├── ets/
-│       │   ├── pages/        # 22 个页面（Index + HomePage + 21 功能页）
+│       │   ├── pages/        # 25 个页面（Index + HomePage + 24 功能页）
 │       │   ├── common/       # 业务服务（日志/同步/CAT/卫星/传播…）
 │       │   └── audio/        # 音频播放器（侧音/FT8）
 │       └── resources/        # base（浅色）/ dark（深色）双主题资源
@@ -113,6 +116,7 @@ HamLink
 
 | 版本 | 主要内容 |
 |---|---|
+| v1.0.2 | 新增 SSTV 慢扫描电视功能组：全模式编码器（Martin/Scottie/Robot/Wrasse/PD）、实时解码器（FFT VIS 自动识别 + Goertzel 逐像素还原 + 手动锁定）、实时频谱分析器；设置页新增「实验功能」分组（CAT 控制开关，默认关闭，持久化） |
 | v1.0.1 | 地图全面重构：setTransform 矩阵渲染、拖动/捏合/双击手势、QSO 大圆传播路径、昼夜晨昏线、海岸线描边、分级网格标注与视野裁剪；地图合规：补全雷州半岛、海南岛、台湾岛、钓鱼岛、赤尾屿等南海诸岛与九段线；卫星提醒 key 分钟取整（修复重新预测后铃铛状态丢失）；首页版本号改为 bundleManager 动态读取；修复考试练习切换题目不刷新；仓库安全清理（签名配置移出公开仓库） |
 | v1.0.0 | 全部 21 项功能真机走查通过，v1.0 发布 |
 | v0.9.3 | 修复 @Builder 按值传参快照导致的渲染不刷新（传播/天线/时钟/考试 4 页）；频率输入框支持小数（NUMBER_DECIMAL） |

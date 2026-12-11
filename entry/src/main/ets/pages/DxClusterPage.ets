@@ -24,6 +24,8 @@ export struct DxClusterPage {
   @State showFiltered: boolean = true;
   @State radioConnected: boolean = false;
   @State homeGrid: string = '';
+  /** CAT 为实验功能，需在设置中开启 */
+  @StorageProp('exp_cat_enabled') expCat: boolean = false;
   private svc: DxClusterService = DxClusterService.getInstance();
   private mgr: RadioManager = new RadioManager();
 
@@ -73,7 +75,7 @@ export struct DxClusterPage {
 
   /** 点击 spot — 设电台频率或查看详情 */
   private async onSpotClick(spot: DxSpot): Promise<void> {
-    if (this.radioConnected) {
+    if (this.expCat && this.radioConnected) {
       // CAT 联动：设置电台频率
       const freqHz = Math.round(spot.frequency * 1000); // kHz → Hz
       const ok = await this.mgr.setFrequency(freqHz);

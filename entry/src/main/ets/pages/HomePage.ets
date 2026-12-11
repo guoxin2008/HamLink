@@ -28,7 +28,7 @@ interface FeatureGroup {
 
 @Component
 export struct HomePage {
-  stack: NavPathStack = new NavPathStack();
+  @Consume('index') stack: NavPathStack;
   @State utcTime: string = '';
   @State utcDate: string = '';
   @State qsos: QsoFull[] = [];
@@ -56,6 +56,15 @@ export struct HomePage {
           { name: I18n.t('feat.radio'), route: 'radio', icon: '📻', desc: I18n.t('feat.radio.desc') },
           { name: I18n.t('feat.aprs'), route: 'aprs', icon: '🧭', desc: I18n.t('feat.aprs.desc') },
           { name: I18n.t('feat.sotapota'), route: 'sotapota', icon: '⛰️', desc: I18n.t('feat.sotapota.desc') }
+        ]
+      },
+      {
+        title: I18n.t('home.group.sstv'),
+        icon: '📺',
+        items: [
+          { name: I18n.t('feat.sstvencode'), route: 'sstvencode', icon: '🖼️', desc: I18n.t('feat.sstvencode.desc') },
+          { name: I18n.t('feat.sstvdecode'), route: 'sstvdecode', icon: '📷', desc: I18n.t('feat.sstvdecode.desc') },
+          { name: I18n.t('feat.sstvspectrum'), route: 'sstvspectrum', icon: '📊', desc: I18n.t('feat.sstvspectrum.desc') }
         ]
       },
       {

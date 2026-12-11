@@ -32,6 +32,8 @@ export struct SatellitePage {
   // CAT 自动跟踪
   @State catTracking: boolean = false;
   @State radioConnected: boolean = false;
+  /** CAT 为实验功能，需在设置中开启 */
+  @StorageProp('exp_cat_enabled') @Watch('onExpCatChanged') expCat: boolean = false;
   private mgr: RadioManager = new RadioManager();
   private trackTimerId: number = -1;
 
@@ -86,8 +88,19 @@ export struct SatellitePage {
     return sign + hz.toFixed(0) + ' Hz';
   }
 
+  /** 关闭实验开关时立即停止跟踪 */
+  private onExpCatChanged(): void {
+    if (!this.expCat && this.catTracking) {
+      this.stopCatTracking();
+    }
+  }
+
   /** 启动 CAT 自动跟踪 */
   private async startCatTracking(): Promise<void> {
+    if (!this.expCat) {
+      this.getUIContext().getPromptAction().showToast({ message: I18n.t('cat.exp_disabled_hint') });
+      return;
+    }
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     try {
       const conn: IcomWlanConfig = await RadioManager.loadConfig(ctx);
@@ -349,20 +362,22 @@ export struct SatellitePage {
             .borderRadius(8)
             .backgroundColor($r('app.color.card_bg'))
 
-            // CAT 自动跟踪按钮
-            Row({ space: 10 }) {
-              Button(this.catTracking ? '⏹ 停止 CAT 跟踪' : '📡 启动 CAT 自动跟踪')
-                .layoutWeight(1)
-                .backgroundColor(this.catTracking ? $r('app.color.danger') : $r('app.color.success_strong'))
-                .onClick(() => {
-                  if (this.catTracking) {
-                    this.stopCatTracking();
-                  } else {
-                    this.startCatTracking();
-                  }
-                })
+            // CAT 自动跟踪按钮（实验功能）
+            if (this.expCat) {
+              Row({ space: 10 }) {
+                Button(this.catTracking ? '⏹ 停止 CAT 跟踪' : '📡 启动 CAT 自动跟踪')
+                  .layoutWeight(1)
+                  .backgroundColor(this.catTracking ? $r('app.color.danger') : $r('app.color.success_strong'))
+                  .onClick(() => {
+                    if (this.catTracking) {
+                      this.stopCatTracking();
+                    } else {
+                      this.startCatTracking();
+                    }
+                  })
+              }
+              .width('100%')
             }
-            .width('100%')
           }
 
           Button(this.loading ? '计算中…' : '🔮 预测未来 24 小时过境')

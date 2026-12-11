@@ -65,6 +65,8 @@ export struct RadioPage {
   @State editGroupId: number = 0;
   @State editingId: number = 0;
   @State filteredChannels: MemoryChannel[] = [];
+  /** CAT 为实验功能，需在设置中开启 */
+  @StorageProp('exp_cat_enabled') @Watch('onExpCatChanged') expCat: boolean = false;
 
   private mgr: RadioManager = new RadioManager();
   private uiTimer: number = -1;
@@ -78,6 +80,13 @@ export struct RadioPage {
     if (this.uiTimer >= 0) {
       clearInterval(this.uiTimer);
       this.uiTimer = -1;
+    }
+  }
+
+  /** 关闭实验开关时断开电台 */
+  private onExpCatChanged(): void {
+    if (!this.expCat && this.connected) {
+      this.doDisconnect();
     }
   }
 
@@ -348,8 +357,10 @@ export struct RadioPage {
   // ==================== UI ====================
 
   build() {
-    Scroll() {
-      Column({ space: 12 }) {
+    Stack() {
+      if (this.expCat) {
+        Scroll() {
+          Column({ space: 12 }) {
         // ===== 顶部状态卡 =====
         Column({ space: 10 }) {
           Row({ space: 8 }) {
@@ -717,8 +728,25 @@ export struct RadioPage {
         Text('⚠ 发射功能仅供持照业余无线电操作员使用，请遵守当地无线电法规')
           .fontSize(11)
           .fontColor($r('app.color.warning'))
+          }
+          .padding(16)
+        }
+        .width('100%')
+        .height('100%')
+      } else {
+        Column({ space: 12 }) {
+          Text('🧪')
+            .fontSize(40)
+          Text(I18n.t('cat.exp_disabled_title'))
+            .fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+          Text(I18n.t('cat.exp_disabled_hint'))
+            .fontSize(12).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
+        }
+        .width('100%')
+        .height('100%')
+        .padding(24)
+        .justifyContent(FlexAlign.Center)
       }
-      .padding(16)
     }
     .width('100%')
     .height('100%')

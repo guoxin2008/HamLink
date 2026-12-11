@@ -12,7 +12,8 @@ import { preferences } from '@kit.ArkData';
 @Entry
 @Component
 struct Index {
-  pathStack: NavPathStack = new NavPathStack();
+  /** 路由栈：同时以 'index' 提供，供 SSTV 等既有子页面 @Consume 使用 */
+  @Provide('index') index: NavPathStack = new NavPathStack();
   @State ready: boolean = false;
   @State privacyAgreed: boolean = false;
 
@@ -43,8 +44,8 @@ struct Index {
 
   build() {
     Stack() {
-      Navigation(this.pathStack) {
-        HomePage({ stack: this.pathStack })
+      Navigation(this.index) {
+        HomePage()
       }
       .mode(NavigationMode.Stack)
       .hideTitleBar(true)

@@ -2,11 +2,14 @@ import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../common/I18n';
+import { ExperimentFlags } from '../common/ExperimentFlags';
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     // 恢复用户语言偏好（异步），页面通过 AppStorage('app_lang') 响应刷新
     I18n.init(this.context);
+    // 恢复实验功能开关（CAT 控制默认关闭）
+    ExperimentFlags.init(this.context);
   }
 
   onDestroy(): void {

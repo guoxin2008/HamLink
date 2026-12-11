@@ -119,6 +119,21 @@
       "name": "settings",
       "pageSourceFile": "src/main/ets/pages/SettingsPage.ets",
       "buildFunction": "SettingsBuilder"
+    },
+    {
+      "name": "sstvencode",
+      "pageSourceFile": "src/main/ets/pages/SstvEncodePage.ets",
+      "buildFunction": "SstvEncodeBuilder"
+    },
+    {
+      "name": "sstvdecode",
+      "pageSourceFile": "src/main/ets/pages/SstvDecodePage.ets",
+      "buildFunction": "SstvDecodeBuilder"
+    },
+    {
+      "name": "sstvspectrum",
+      "pageSourceFile": "src/main/ets/pages/SstvSpectrumPage.ets",
+      "buildFunction": "SstvSpectrumBuilder"
     }
   ]
 }

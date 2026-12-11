@@ -12,6 +12,7 @@ import { gridToLatLng } from '../common/GridLocator';
 import { DbService } from '../common/DbService';
 import { QsoAnalyzer } from '../common/QsoAnalyzer';
 import { I18n, Lang } from '../common/I18n';
+import { ExperimentFlags } from '../common/ExperimentFlags';
 
 @Component
 export struct SettingsPage {
@@ -22,6 +23,8 @@ export struct SettingsPage {
   @State showAbout: boolean = false;
   /** 跟随 AppStorage('app_lang')，语言切换时触发本页重新渲染 */
   @StorageProp('app_lang') appLang: string = 'zh';
+  /** 实验功能开关：CAT 控制 */
+  @StorageLink('exp_cat_enabled') expCat: boolean = false;
 
   aboutToAppear(): void {
     this.loadSettings();
@@ -148,6 +151,32 @@ export struct SettingsPage {
         .backgroundColor($r('app.color.card_bg'))
         .alignItems(HorizontalAlign.Start)
 
+        // ===== 实验功能 =====
+        Column({ space: 8 }) {
+          Text(I18n.t('set.exp_title'))
+            .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+
+          Row({ space: 10 }) {
+            Column({ space: 2 }) {
+              Text(I18n.t('set.exp_cat'))
+                .fontSize(13).fontColor($r('app.color.text_primary'))
+              Text(I18n.t('set.exp_cat_hint'))
+                .fontSize(11).fontColor($r('app.color.text_secondary'))
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Toggle({ type: ToggleType.Switch, isOn: this.expCat })
+              .onChange((on: boolean) => { this.toggleExpCat(on); })
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding(14)
+        .borderRadius(12)
+        .backgroundColor($r('app.color.card_bg'))
+        .alignItems(HorizontalAlign.Start)
+
         // ===== 同步状态 =====
         Column({ space: 8 }) {
           Text(I18n.t('set.sync_status'))
@@ -205,6 +234,14 @@ export struct SettingsPage {
     }
     .width('100%')
     .height('100%')
+  }
+
+  private async toggleExpCat(on: boolean): Promise<void> {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    await ExperimentFlags.setCatEnabled(ctx, on);
+    this.getUIContext().getPromptAction().showToast({
+      message: I18n.t(on ? 'set.exp_cat_on' : 'set.exp_cat_off')
+    });
   }
 
   private async switchLang(toZh: boolean): Promise<void> {
