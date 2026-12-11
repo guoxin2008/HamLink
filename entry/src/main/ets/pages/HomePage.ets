@@ -229,6 +229,12 @@ export struct HomePage {
             .borderRadius(10)
             .clip(true)
 
+          Text(I18n.t('map.attribution'))
+            .fontSize(9)
+            .fontColor($r('app.color.text_tertiary'))
+            .width('100%')
+            .textAlign(TextAlign.Center)
+
           Text(I18n.t('home.expand_map'))
             .fontSize(12)
             .fontColor($r('app.color.accent'))

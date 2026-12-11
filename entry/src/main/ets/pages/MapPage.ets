@@ -167,6 +167,12 @@ export struct MapPage {
           .width('100%')
           .textAlign(TextAlign.Center)
 
+        Text(I18n.t('map.attribution'))
+          .fontSize(9)
+          .fontColor($r('app.color.text_tertiary'))
+          .width('100%')
+          .textAlign(TextAlign.Center)
+
         // 频段图例
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(Object.keys(BAND_COLORS).slice(0, 8), (band: string) => {

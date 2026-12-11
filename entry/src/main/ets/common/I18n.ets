@@ -67,6 +67,10 @@ const STRINGS: Record<string, I18nEntry> = {
   'title.qsl': { zh: 'QSL 卡片', en: 'QSL Cards' },
   'title.stats': { zh: '统计分析', en: 'Statistics' },
   'title.map': { zh: '通联地图', en: 'QSO Map' },
+  'map.attribution': {
+    zh: '底图依据：自然资源部标准地图服务绘制',
+    en: 'Basemap drawn per the Standard Map Service, Ministry of Natural Resources of PRC'
+  },
   'title.location': { zh: '定位工具', en: 'Location' },
   'title.sync': { zh: '云同步', en: 'Cloud Sync' },
   'title.antenna': { zh: '天线计算器', en: 'Antenna Calculator' },
