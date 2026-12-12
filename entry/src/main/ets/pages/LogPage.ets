@@ -12,6 +12,7 @@ import { LocationService } from '../common/LocationService';
 import { QsoAnalyzer, QsoFull } from '../common/QsoAnalyzer';
 import { DbService, QsoInput } from '../common/DbService';
 import { AdifImporter } from '../common/AdifImporter';
+import { ContestService, ContestQso } from '../common/ContestService';
 import { I18n } from '../common/I18n';
 
 const MODES: string[] = ['SSB', 'CW', 'FM', 'FT8', 'AM', 'DIGI', 'PSK', 'RTTY'];
@@ -42,6 +43,10 @@ export struct LogPage {
   @State searchText: string = '';
   @State filterBand: string = '';
   @State filterMode: string = '';
+  /** 竞赛筛选：''=全部；否则为 contest_type */
+  @State filterContest: string = '';
+  @State contestTypes: string[] = [];
+  @State contestQsos: ContestQso[] = [];
 
   // 编辑模式
   @State editingId: number = 0;
@@ -60,9 +65,25 @@ export struct LogPage {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     try {
       this.homeGrid = await LocationService.getHomeGrid(ctx);
+      this.contestTypes = await ContestService.listContestTypes(ctx);
       await this.reload();
     } catch (e) {
       this.dbMsg = '初始化失败: ' + (e as Error).message;
+    }
+  }
+
+  /** 应用竞赛筛选（读取竞赛 QSO 表） */
+  private async applyContestFilter(type: string): Promise<void> {
+    this.filterContest = type;
+    if (type === '') {
+      this.contestQsos = [];
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    try {
+      this.contestQsos = await ContestService.loadQsos(ctx, type);
+    } catch (_e) {
+      this.contestQsos = [];
     }
   }
 
@@ -273,6 +294,8 @@ export struct LogPage {
     this.searchText = '';
     this.filterBand = '';
     this.filterMode = '';
+    this.filterContest = '';
+    this.contestQsos = [];
     this.applyFilter();
   }
 
@@ -430,14 +453,26 @@ export struct LogPage {
               this.applyFilter();
             })
             .layoutWeight(1)
+
+          Select(['__all__'].concat(this.contestTypes).map((t: string): SelectOption => {
+            return { value: t === '__all__' ? '全部（含竞赛）' : ContestService.contestDisplayName(t) };
+          }))
+            .selected(this.filterContest === '' ? 0 : this.contestTypes.indexOf(this.filterContest) + 1)
+            .value(this.filterContest === '' ? '竞赛筛选' : ContestService.contestDisplayName(this.filterContest))
+            .onSelect((idx: number) => {
+              const type = idx === 0 ? '' : (this.contestTypes[idx - 1] || '');
+              this.applyContestFilter(type);
+            })
+            .layoutWeight(1)
         }
         .width('100%')
 
-        Text(`显示 ${this.list.length.toString()} 条（共 ${this.totalQso.toString()} 条）`)
-          .fontSize(12).fontColor($r('app.color.text_secondary'))
+        if (this.filterContest === '') {
+          Text(`显示 ${this.list.length.toString()} 条（共 ${this.totalQso.toString()} 条）`)
+            .fontSize(12).fontColor($r('app.color.text_secondary'))
 
-        // ===== QSO 列表 =====
-        List({ space: 8 }) {
+          // ===== QSO 列表 =====
+          List({ space: 8 }) {
           ForEach(this.list, (rec: QsoFull) => {
             ListItem() {
               Column({ space: 4 }) {
@@ -497,9 +532,53 @@ export struct LogPage {
               .borderRadius(10)
             }
           }, (rec: QsoFull) => rec.id.toString())
+          }
+          .layoutWeight(1)
+          .width('100%')
+        } else {
+          Text(`显示 ${this.contestQsos.length.toString()} 条 · ${ContestService.contestDisplayName(this.filterContest)}`)
+            .fontSize(12).fontColor($r('app.color.text_secondary'))
+
+          List({ space: 8 }) {
+            ForEach(this.contestQsos, (cq: ContestQso) => {
+              ListItem() {
+                Column({ space: 4 }) {
+                  Row() {
+                    Text(cq.callsign)
+                      .fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+                      .layoutWeight(1)
+                    Text(`${cq.band} · ${cq.mode} · ${cq.points} 分`)
+                      .fontSize(12).fontColor($r('app.color.warning'))
+                    if (cq.multiplier) {
+                      Text('M')
+                        .fontSize(10).fontColor($r('app.color.success')).margin({ left: 4 })
+                    }
+                    if (cq.duplicate) {
+                      Text('DUP')
+                        .fontSize(10).fontColor($r('app.color.danger')).margin({ left: 4 })
+                    }
+                  }
+                  .width('100%')
+
+                  Row() {
+                    Text(`交换 发:${cq.exchangeSent} 收:${cq.exchangeRecv}`)
+                      .fontSize(11).fontColor($r('app.color.text_secondary'))
+                      .layoutWeight(1)
+                    Text(`${cq.qsoDate} ${cq.timeOn}`)
+                      .fontSize(11).fontColor($r('app.color.text_secondary'))
+                  }
+                  .width('100%')
+                }
+                .width('100%')
+                .padding(12)
+                .backgroundColor($r('app.color.card_bg'))
+                .borderRadius(10)
+              }
+            }, (cq: ContestQso) => cq.id.toString())
+          }
+          .layoutWeight(1)
+          .width('100%')
         }
-        .layoutWeight(1)
-        .width('100%')
       }
       .padding(16)
     }

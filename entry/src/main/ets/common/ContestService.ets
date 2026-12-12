@@ -286,6 +286,31 @@ export class ContestService {
   }
 
   /** 加载全部竞赛 QSO */
+  /** 列出所有存在记录的竞赛类型（用于日志页筛选） */
+  static async listContestTypes(ctx: common.UIAbilityContext): Promise<string[]> {
+    await ContestService.initContestTable(ctx);
+    const store = await DbService.getStore(ctx);
+    const pred = new relationalStore.RdbPredicates('contest_qso');
+    const rs = await store.query(pred, ['contest_type']);
+    const seen: Set<string> = new Set<string>();
+    const out: string[] = [];
+    while (rs.goToNextRow()) {
+      const t = rs.getString(rs.getColumnIndex('contest_type'));
+      if (t !== '' && !seen.has(t)) {
+        seen.add(t);
+        out.push(t);
+      }
+    }
+    rs.close();
+    return out;
+  }
+
+  /** 竞赛类型显示名 */
+  static contestDisplayName(type: string): string {
+    const r = ContestService.getRule(type as ContestType);
+    return r.name;
+  }
+
   static async loadQsos(ctx: common.UIAbilityContext, contestType: string): Promise<ContestQso[]> {
     await ContestService.initContestTable(ctx);
     const store = await DbService.getStore(ctx);
