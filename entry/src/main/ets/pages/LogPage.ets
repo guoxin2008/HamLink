@@ -31,6 +31,9 @@ export struct LogPage {
   @State comment: string = '';
   @State dxccPreview: string = '';
   @State distPreview: string = '';
+  // 手动日期 / 时间
+  @State entryDate: string = '';
+  @State entryTime: string = '';
 
   // 数据
   @State allQsos: QsoFull[] = [];
@@ -48,13 +51,105 @@ export struct LogPage {
   @State contestTypes: string[] = [];
   @State contestQsos: ContestQso[] = [];
 
-  // 编辑模式
+  // 编辑模式 / 快速记录浮窗
   @State editingId: number = 0;
   @State isEditing: boolean = false;
-  @State editPanelOpen: boolean = false;
+  @State sheetOn: boolean = false;
+  @State qsoSaving: boolean = false;
 
   private pad2(n: number): string {
     return n < 10 ? '0' + n.toString() : n.toString();
+  }
+
+  private nowHm(): string {
+    const d = new Date();
+    return `${this.pad2(d.getHours())}:${this.pad2(d.getMinutes())}`;
+  }
+
+  private todayStr(): string {
+    const d = new Date();
+    return `${d.getFullYear()}${this.pad2(d.getMonth() + 1)}${this.pad2(d.getDate())}`;
+  }
+
+  private nowTimeStr(): string {
+    const d = new Date();
+    return `${this.pad2(d.getHours())}${this.pad2(d.getMinutes())}${this.pad2(d.getSeconds())}`;
+  }
+
+  private fillNow(): void {
+    this.entryDate = this.todayStr();
+    this.entryTime = this.nowTimeStr();
+  }
+
+  /**
+   * 校验并规范化手动输入的日期/时间。
+   * 日期支持 20261212 / 2026-12-12；时间支持 1430 / 143000 / 14:30:00。
+   * 返回空串表示校验失败。
+   */
+  private normalizeDateInput(): string {
+    const digits = this.entryDate.replace(/[^0-9]/g, '');
+    if (digits === '') {
+      return this.todayStr();
+    }
+    return digits.length === 8 ? digits : '';
+  }
+
+  private normalizeTimeInput(): string {
+    const digits = this.entryTime.replace(/[^0-9]/g, '');
+    if (digits === '') {
+      return this.nowTimeStr();
+    }
+    if (digits.length === 4) {
+      return digits + '00';
+    }
+    return digits.length === 6 ? digits : '';
+  }
+
+  private timeDisplay(): string {
+    const t = this.normalizeTimeInput();
+    return t.length === 6 ? `${t.substring(0, 2)}:${t.substring(2, 4)}:${t.substring(4, 6)}` : '';
+  }
+
+  private dateDisplay(): string {
+    const d = this.normalizeDateInput();
+    return d.length === 8 ? `${d.substring(0, 4)}-${d.substring(4, 6)}-${d.substring(6, 8)}` : '';
+  }
+
+  /** 表格列：日期 */
+  private dateCell(d: string): string {
+    return d.length === 8 ? `${d.substring(0, 4)}-${d.substring(4, 6)}-${d.substring(6, 8)}` : d;
+  }
+
+  /** 表格列：时间 */
+  private timeCell(t: string): string {
+    return t.length >= 4 ? `${t.substring(0, 2)}:${t.substring(2, 4)}` : t;
+  }
+
+  /** 表格列：信号报告 */
+  private rstCell(rec: QsoFull): string {
+    if (rec.rstSent === '' && rec.rstRecv === '') {
+      return '—';
+    }
+    return `${rec.rstSent}/${rec.rstRecv}`;
+  }
+
+  /** 打开快速记录（新建）浮窗 */
+  private openNewQso(): void {
+    this.isEditing = false;
+    this.editingId = 0;
+    this.call = '';
+    this.freq = '14.074';
+    this.modeIndex = 3;
+    this.rstSent = '59';
+    this.rstRecv = '59';
+    this.grid = '';
+    this.name = '';
+    this.qth = '';
+    this.comment = '';
+    this.dxccPreview = '';
+    this.distPreview = '';
+    this.fillNow();
+    this.sheetOn = true;
   }
 
   aboutToAppear(): void {
@@ -156,9 +251,16 @@ export struct LogPage {
       return;
     }
     const f = parseFloat(this.freq);
-    const d = new Date();
-    const qsoDate = `${d.getFullYear()}${this.pad2(d.getMonth() + 1)}${this.pad2(d.getDate())}`;
-    const timeOn = `${this.pad2(d.getHours())}${this.pad2(d.getMinutes())}${this.pad2(d.getSeconds())}`;
+    const qsoDate = this.normalizeDateInput();
+    if (qsoDate === '') {
+      this.getUIContext().getPromptAction().showToast({ message: '日期格式应为 YYYYMMDD' });
+      return;
+    }
+    const timeOn = this.normalizeTimeInput();
+    if (timeOn === '') {
+      this.getUIContext().getPromptAction().showToast({ message: '时间格式应为 HHMM 或 HHMMSS' });
+      return;
+    }
     const ent = lookupDxcc(cs);
 
     let lat = 0;
@@ -190,6 +292,7 @@ export struct LogPage {
     };
 
     try {
+      this.qsoSaving = true;
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
       if (this.isEditing && this.editingId > 0) {
         await DbService.updateQso(ctx, this.editingId, input);
@@ -202,6 +305,8 @@ export struct LogPage {
       await this.reload();
     } catch (e) {
       this.getUIContext().getPromptAction().showToast({ message: '保存失败: ' + (e as Error).message });
+    } finally {
+      this.qsoSaving = false;
     }
   }
 
@@ -218,8 +323,10 @@ export struct LogPage {
     this.name = rec.name;
     this.qth = rec.qth;
     this.comment = rec.comment;
+    this.entryDate = rec.qsoDate !== '' ? rec.qsoDate : this.todayStr();
+    this.entryTime = rec.timeOn !== '' ? rec.timeOn : this.nowTimeStr();
     this.onCallInput(this.call);
-    this.editPanelOpen = true;
+    this.sheetOn = true;
   }
 
   private cancelEdit(): void {
@@ -232,7 +339,7 @@ export struct LogPage {
     this.comment = '';
     this.dxccPreview = '';
     this.distPreview = '';
-    this.editPanelOpen = false;
+    this.sheetOn = false;
   }
 
   private async deleteQso(id: number): Promise<void> {
@@ -299,160 +406,235 @@ export struct LogPage {
     this.applyFilter();
   }
 
-  build() {
+  @Builder
+  logForm() {
     Scroll() {
       Column({ space: 12 }) {
-        // ===== 录入/编辑区域 =====
-        Column({ space: 8 }) {
-          if (this.isEditing) {
-            Row() {
-              Text('✏ 编辑 QSO')
-                .fontSize(13).fontColor($r('app.color.warning')).layoutWeight(1)
-              Button('取消编辑')
-                .height(24).fontSize(11)
-                .onClick(() => { this.cancelEdit(); })
-            }
-            .width('100%')
+        Row() {
+          Text(this.isEditing ? '✏ 编辑 QSO' : '快速记录 QSO')
+            .fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+          Blank()
+          if (!this.isEditing) {
+            Text(`${this.nowHm()} · 自动时间`)
+              .fontSize(11).fontColor($r('app.color.text_secondary'))
           }
+        }
+        .width('100%')
 
-          Row({ space: 10 }) {
-            TextInput({ text: this.call, placeholder: '呼号' })
-              .onChange((v: string) => { this.onCallInput(v); })
-              .layoutWeight(1)
-            TextInput({ text: this.freq, placeholder: '频率 MHz' })
-              .type(InputType.NUMBER_DECIMAL)
-              .onChange((v: string) => { this.freq = v; })
-              .width('30%')
-          }
-          .width('100%')
+        Row({ space: 8 }) {
+          TextInput({ text: this.call, placeholder: '对方呼号（必填）' })
+            .layoutWeight(1).height(42)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
+            .fontFamily('monospace')
+            .onChange((v: string) => { this.onCallInput(v); })
+          Select(MODES.map((m: string): SelectOption => { return { value: m }; }))
+            .selected(this.modeIndex)
+            .value(MODES[this.modeIndex])
+            .height(42).width(104)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .onSelect((idx: number) => { this.modeIndex = idx; })
+        }
+        .width('100%')
 
-          if (this.dxccPreview !== '') {
-            Text(this.dxccPreview).fontSize(12).fontColor($r('app.color.success')).width('100%')
-          }
+        if (this.dxccPreview !== '') {
+          Text(this.dxccPreview).fontSize(11).fontColor($r('app.color.success')).width('100%')
+        }
 
-          Row({ space: 10 }) {
-            TextInput({ text: this.grid, placeholder: '网格 (如 OM89wx)' })
-              .onChange((v: string) => { this.onGridInput(v); })
-              .layoutWeight(1)
-            Select(MODES.map((m: string): SelectOption => { return { value: m }; }))
-              .selected(this.modeIndex)
-              .value(MODES[this.modeIndex])
-              .onSelect((idx: number) => { this.modeIndex = idx; })
-              .width('30%')
-          }
-          .width('100%')
+        Row({ space: 8 }) {
+          TextInput({ text: this.freq, placeholder: '频率 MHz' })
+            .layoutWeight(1).height(42)
+            .type(InputType.NUMBER_DECIMAL)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
+            .fontFamily('monospace')
+            .onChange((v: string) => { this.freq = v; })
+          TextInput({ text: this.grid, placeholder: '网格（如 PM01）' })
+            .width(150).height(42)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
+            .fontFamily('monospace')
+            .onChange((v: string) => { this.onGridInput(v); })
+        }
+        .width('100%')
 
-          if (this.distPreview !== '') {
-            Text(this.distPreview).fontSize(12).fontColor($r('app.color.warning')).width('100%')
-          }
+        if (this.distPreview !== '') {
+          Text(this.distPreview).fontSize(11).fontColor($r('app.color.warning')).width('100%')
+        }
 
-          Row({ space: 10 }) {
-            TextInput({ text: this.rstSent, placeholder: 'RST发' })
-              .onChange((v: string) => { this.rstSent = v; })
-              .layoutWeight(1)
-            TextInput({ text: this.rstRecv, placeholder: 'RST收' })
-              .onChange((v: string) => { this.rstRecv = v; })
-              .layoutWeight(1)
-          }
-          .width('100%')
+        Row({ space: 8 }) {
+          TextInput({ text: this.entryDate, placeholder: '日期 YYYYMMDD' })
+            .layoutWeight(1).height(42)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
+            .fontFamily('monospace')
+            .onChange((v: string) => { this.entryDate = v; })
+          TextInput({ text: this.entryTime, placeholder: '时间 HHMMSS' })
+            .layoutWeight(1).height(42)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
+            .fontFamily('monospace')
+            .onChange((v: string) => { this.entryTime = v; })
+          Button('现在')
+            .width(60).height(42).fontSize(13)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.accent'))
+            .onClick(() => { this.fillNow(); })
+        }
+        .width('100%')
 
+        if (this.dateDisplay() !== '' && this.timeDisplay() !== '') {
+          Text(`记录时间 ${this.dateDisplay()} ${this.timeDisplay()}`)
+            .fontSize(11).fontColor($r('app.color.text_tertiary')).width('100%')
+        }
+
+        Row({ space: 8 }) {
+          TextInput({ text: this.rstSent, placeholder: 'RST 发' })
+            .layoutWeight(1).height(42)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
+            .fontFamily('monospace')
+            .onChange((v: string) => { this.rstSent = v; })
+          TextInput({ text: this.rstRecv, placeholder: 'RST 收' })
+            .layoutWeight(1).height(42)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
+            .fontFamily('monospace')
+            .onChange((v: string) => { this.rstRecv = v; })
+        }
+        .width('100%')
+
+        Row({ space: 8 }) {
           TextInput({ text: this.name, placeholder: '姓名（可选）' })
+            .layoutWeight(1).height(42)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
             .onChange((v: string) => { this.name = v; })
-            .width('100%')
           TextInput({ text: this.qth, placeholder: 'QTH 地名（可选）' })
+            .layoutWeight(1).height(42)
+            .backgroundColor($r('app.color.fill_bg'))
+            .fontColor($r('app.color.text_primary'))
+            .placeholderColor($r('app.color.text_tertiary'))
             .onChange((v: string) => { this.qth = v; })
-            .width('100%')
-          TextInput({ text: this.comment, placeholder: '备注（可选）' })
-            .onChange((v: string) => { this.comment = v; })
-            .width('100%')
+        }
+        .width('100%')
 
+        TextInput({ text: this.comment, placeholder: '备注（可选）' })
+          .width('100%').height(42)
+          .backgroundColor($r('app.color.fill_bg'))
+          .fontColor($r('app.color.text_primary'))
+          .placeholderColor($r('app.color.text_tertiary'))
+          .onChange((v: string) => { this.comment = v; })
+
+        Button(this.qsoSaving ? '保存中…' : (this.isEditing ? '更新 QSO' : '保存 QSO'))
+          .width('100%').height(46).fontSize(16)
+          .backgroundColor(this.isEditing ? $r('app.color.warning') : $r('app.color.accent'))
+          .enabled(!this.qsoSaving)
+          .onClick(() => { this.save(); })
+
+        if (!this.isEditing) {
           Row({ space: 10 }) {
-            Button(this.isEditing ? '更新' : '保存 QSO')
-              .layoutWeight(1)
-              .backgroundColor(this.isEditing ? $r('app.color.warning') : $r('app.color.accent'))
-              .onClick(() => { this.save(); })
-            Button('导入')
-              .layoutWeight(1)
-              .backgroundColor($r('app.color.success_strong'))
+            Button('导入 ADIF')
+              .layoutWeight(1).height(38).fontSize(13)
+              .backgroundColor($r('app.color.fill_bg'))
+              .fontColor($r('app.color.text_secondary'))
               .onClick(() => { this.importAdif(); })
-            Button('导出')
-              .layoutWeight(1)
+            Button('导出 ADIF')
+              .layoutWeight(1).height(38).fontSize(13)
+              .backgroundColor($r('app.color.fill_bg'))
+              .fontColor($r('app.color.text_secondary'))
               .onClick(() => { this.exportAdif(); })
           }
           .width('100%')
         }
-        .width('100%')
-        .padding(14)
-        .borderRadius(12)
-        .backgroundColor(this.isEditing ? $r('app.color.warning_soft') : $r('app.color.card_bg'))
-        .alignItems(HorizontalAlign.Start)
+      }
+      .padding({ left: 18, right: 18, top: 12, bottom: 28 })
+    }
+    .width('100%')
+    .scrollBar(BarState.Off)
+  }
 
-        if (this.dbMsg !== '') {
-          Text(this.dbMsg).fontColor($r('app.color.danger')).fontSize(12)
-        }
-
-        // ===== 统计概览 =====
-        Row({ space: 16 }) {
-          Column() {
-            Text(this.totalQso.toString()).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.accent'))
-            Text('总通联').fontSize(11).fontColor($r('app.color.text_secondary'))
-          }.layoutWeight(1).alignItems(HorizontalAlign.Center)
-
-          Column() {
-            Text(this.allQsos.length > 0 ? QsoAnalyzer.analyze(this.allQsos, this.homeGrid).uniqueDxccCount.toString() : '0')
-              .fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.purple'))
-            Text('DXCC').fontSize(11).fontColor($r('app.color.text_secondary'))
-          }.layoutWeight(1).alignItems(HorizontalAlign.Center)
-
-          Column() {
-            Text(this.allQsos.length > 0 ? QsoAnalyzer.analyze(this.allQsos, this.homeGrid).uniqueGrids4.toString() : '0')
-              .fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.success'))
-            Text('网格数').fontSize(11).fontColor($r('app.color.text_secondary'))
-          }.layoutWeight(1).alignItems(HorizontalAlign.Center)
-        }
-        .width('100%')
-        .padding(12)
-        .backgroundColor($r('app.color.card_bg'))
-        .borderRadius(10)
-
-        // ===== 搜索筛选区 =====
-        Row({ space: 8 }) {
-          TextInput({ text: this.searchText, placeholder: '搜索呼号/网格/国家' })
-            .onChange((v: string) => { this.onSearchInput(v); })
-            .layoutWeight(1)
-            .height(32)
-          if (this.searchText !== '' || this.filterBand !== '' || this.filterMode !== '') {
-            Button('清除')
-              .height(32).fontSize(11)
-              .onClick(() => { this.clearFilter(); })
+  build() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      Scroll() {
+        Column({ space: 12 }) {
+          if (this.dbMsg !== '') {
+            Text(this.dbMsg).fontColor($r('app.color.danger')).fontSize(12)
           }
-        }
-        .width('100%')
 
-        Row({ space: 6 }) {
-          Select(['', '160m', '80m', '40m', '20m', '15m', '10m', '6m', '2m'].map((b: string): SelectOption => {
-            return { value: b === '' ? '全部频段' : b };
-          }))
-            .selected(0)
-            .value(this.filterBand === '' ? '全部频段' : this.filterBand)
-            .onSelect((idx: number) => {
-              const bands = ['', '160m', '80m', '40m', '20m', '15m', '10m', '6m', '2m'];
-              this.filterBand = bands[idx] || '';
-              this.applyFilter();
-            })
-            .layoutWeight(1)
+          // ===== 统计概览 =====
+          Row({ space: 16 }) {
+            Column() {
+              Text(this.totalQso.toString()).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.accent'))
+              Text('总通联').fontSize(11).fontColor($r('app.color.text_secondary'))
+            }.layoutWeight(1).alignItems(HorizontalAlign.Center)
 
-          Select(['', 'SSB', 'CW', 'FT8', 'FM', 'DIGI'].map((m: string): SelectOption => {
-            return { value: m === '' ? '全部模式' : m };
-          }))
-            .selected(0)
-            .value(this.filterMode === '' ? '全部模式' : this.filterMode)
-            .onSelect((idx: number) => {
-              const modes = ['', 'SSB', 'CW', 'FT8', 'FM', 'DIGI'];
-              this.filterMode = modes[idx] || '';
-              this.applyFilter();
-            })
-            .layoutWeight(1)
+            Column() {
+              Text(this.allQsos.length > 0 ? QsoAnalyzer.analyze(this.allQsos, this.homeGrid).uniqueDxccCount.toString() : '0')
+                .fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.purple'))
+              Text('DXCC').fontSize(11).fontColor($r('app.color.text_secondary'))
+            }.layoutWeight(1).alignItems(HorizontalAlign.Center)
+
+            Column() {
+              Text(this.allQsos.length > 0 ? QsoAnalyzer.analyze(this.allQsos, this.homeGrid).uniqueGrids4.toString() : '0')
+                .fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.success'))
+              Text('网格数').fontSize(11).fontColor($r('app.color.text_secondary'))
+            }.layoutWeight(1).alignItems(HorizontalAlign.Center)
+          }
+          .width('100%')
+          .padding(12)
+          .backgroundColor($r('app.color.card_bg'))
+          .borderRadius(10)
+
+          // ===== 搜索筛选区 =====
+          Row({ space: 8 }) {
+            TextInput({ text: this.searchText, placeholder: '搜索呼号/网格/国家' })
+              .onChange((v: string) => { this.onSearchInput(v); })
+              .layoutWeight(1)
+              .height(32)
+            if (this.searchText !== '' || this.filterBand !== '' || this.filterMode !== '') {
+              Button('清除')
+                .height(32).fontSize(11)
+                .onClick(() => { this.clearFilter(); })
+            }
+          }
+          .width('100%')
+
+          Row({ space: 8 }) {
+            Select(['', '160m', '80m', '40m', '20m', '15m', '10m', '6m', '2m'].map((b: string): SelectOption => {
+              return { value: b === '' ? '全部频段' : b };
+            }))
+              .selected(0)
+              .value(this.filterBand === '' ? '全部频段' : this.filterBand)
+              .onSelect((idx: number) => {
+                const bands = ['', '160m', '80m', '40m', '20m', '15m', '10m', '6m', '2m'];
+                this.filterBand = bands[idx] || '';
+                this.applyFilter();
+              })
+              .layoutWeight(1)
+
+            Select(['', 'SSB', 'CW', 'FT8', 'FM', 'DIGI'].map((m: string): SelectOption => {
+              return { value: m === '' ? '全部模式' : m };
+            }))
+              .selected(0)
+              .value(this.filterMode === '' ? '全部模式' : this.filterMode)
+              .onSelect((idx: number) => {
+                const modes = ['', 'SSB', 'CW', 'FT8', 'FM', 'DIGI'];
+                this.filterMode = modes[idx] || '';
+                this.applyFilter();
+              })
+              .layoutWeight(1)
+          }
+          .width('100%')
 
           Select(['__all__'].concat(this.contestTypes).map((t: string): SelectOption => {
             return { value: t === '__all__' ? '全部（含竞赛）' : ContestService.contestDisplayName(t) };
@@ -463,127 +645,197 @@ export struct LogPage {
               const type = idx === 0 ? '' : (this.contestTypes[idx - 1] || '');
               this.applyContestFilter(type);
             })
-            .layoutWeight(1)
-        }
-        .width('100%')
+            .width('100%')
 
-        if (this.filterContest === '') {
-          Text(`显示 ${this.list.length.toString()} 条（共 ${this.totalQso.toString()} 条）`)
-            .fontSize(12).fontColor($r('app.color.text_secondary'))
+          if (this.filterContest === '') {
+            Text(`显示 ${this.list.length.toString()} 条（共 ${this.totalQso.toString()} 条）`)
+              .fontSize(12).fontColor($r('app.color.text_secondary'))
 
-          // ===== QSO 列表 =====
-          List({ space: 8 }) {
-          ForEach(this.list, (rec: QsoFull) => {
-            ListItem() {
-              Column({ space: 4 }) {
-                Row() {
-                  Text(rec.callsign)
-                    .fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-                    .layoutWeight(1)
-                  Text(`${rec.band} · ${rec.mode}`)
-                    .fontSize(12).fontColor($r('app.color.warning'))
-                }
-                .width('100%')
-
-                Row() {
-                  Column() {
-                    if (rec.grid !== '') {
-                      Text(`📍 ${rec.grid}`).fontSize(11).fontColor($r('app.color.text_secondary'))
-                    }
-                    if (rec.country !== '') {
-                      Text(rec.country).fontSize(11).fontColor($r('app.color.text_secondary'))
-                    }
-                  }
-                  .alignItems(HorizontalAlign.Start)
-                  .layoutWeight(1)
-
-                  Column() {
-                    Text(`${rec.qsoDate} ${rec.timeOn}`).fontSize(11).fontColor($r('app.color.text_secondary'))
-                    if (rec.rstSent !== '' || rec.rstRecv !== '') {
-                      Text(`RST ${rec.rstSent}/${rec.rstRecv}`).fontSize(11).fontColor($r('app.color.text_secondary'))
-                    }
-                    if (rec.syncStatus !== '' && rec.syncStatus !== 'none') {
-                      Text(`☁ ${rec.syncStatus}`).fontSize(10).fontColor($r('app.color.success'))
-                    }
-                  }
-                  .alignItems(HorizontalAlign.End)
-
-                  // 操作按钮
-                  Row({ space: 4 }) {
-                    Button('✎')
-                      .fontSize(12)
-                      .width(28).height(28)
-                      .padding(0)
-                      .backgroundColor($r('app.color.accent'))
-                      .onClick(() => { this.editQso(rec); })
-                    Button('×')
-                      .fontSize(14)
-                      .width(28).height(28)
-                      .padding(0)
-                      .backgroundColor($r('app.color.danger'))
-                      .onClick(() => { this.deleteQso(rec.id); })
-                  }
-                }
-                .width('100%')
-              }
-              .width('100%')
-              .padding(12)
-              .backgroundColor($r('app.color.card_bg'))
-              .borderRadius(10)
+            // ===== QSO 表格 =====
+            Row() {
+              Text('呼号').layoutWeight(3).fontSize(10).fontColor($r('app.color.text_tertiary'))
+              Text('日期').layoutWeight(3).fontSize(10).fontColor($r('app.color.text_tertiary'))
+              Text('网格').layoutWeight(2).fontSize(10).fontColor($r('app.color.text_tertiary'))
+              Text('信号').layoutWeight(2).fontSize(10).fontColor($r('app.color.text_tertiary'))
+              Text('频段/模式').layoutWeight(2).fontSize(10).fontColor($r('app.color.text_tertiary'))
+              Text('').width(56)
             }
-          }, (rec: QsoFull) => rec.id.toString())
-          }
-          .layoutWeight(1)
-          .width('100%')
-        } else {
-          Text(`显示 ${this.contestQsos.length.toString()} 条 · ${ContestService.contestDisplayName(this.filterContest)}`)
-            .fontSize(12).fontColor($r('app.color.text_secondary'))
+            .width('100%')
+            .padding({ left: 14, right: 10 })
 
-          List({ space: 8 }) {
-            ForEach(this.contestQsos, (cq: ContestQso) => {
-              ListItem() {
-                Column({ space: 4 }) {
-                  Row() {
-                    Text(cq.callsign)
-                      .fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-                      .layoutWeight(1)
-                    Text(`${cq.band} · ${cq.mode} · ${cq.points} 分`)
-                      .fontSize(12).fontColor($r('app.color.warning'))
-                    if (cq.multiplier) {
-                      Text('M')
-                        .fontSize(10).fontColor($r('app.color.success')).margin({ left: 4 })
+            List({ space: 6 }) {
+              ForEach(this.list, (rec: QsoFull) => {
+                ListItem() {
+                  Row({ space: 6 }) {
+                    Column({ space: 2 }) {
+                      Text(rec.callsign)
+                        .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                      if (rec.country !== '') {
+                        Text(rec.country)
+                          .fontSize(9).fontColor($r('app.color.text_tertiary'))
+                          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
                     }
-                    if (cq.duplicate) {
-                      Text('DUP')
-                        .fontSize(10).fontColor($r('app.color.danger')).margin({ left: 4 })
+                    .layoutWeight(3)
+                    .alignItems(HorizontalAlign.Start)
+
+                    Column({ space: 1 }) {
+                      Text(this.dateCell(rec.qsoDate))
+                        .fontSize(9).fontColor($r('app.color.text_tertiary'))
+                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                      Text(this.timeCell(rec.timeOn))
+                        .fontSize(11).fontColor($r('app.color.text_secondary'))
+                        .fontFamily('monospace')
                     }
+                    .layoutWeight(3)
+                    .alignItems(HorizontalAlign.Start)
+
+                    Text(rec.grid !== '' ? rec.grid : '—')
+                      .layoutWeight(2)
+                      .fontSize(11).fontColor($r('app.color.text_secondary'))
+                      .fontFamily('monospace')
+                      .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+
+                    Text(this.rstCell(rec))
+                      .layoutWeight(2)
+                      .fontSize(11).fontColor($r('app.color.text_secondary'))
+                      .fontFamily('monospace')
+                      .maxLines(1)
+
+                    Column({ space: 1 }) {
+                      Text(rec.band)
+                        .fontSize(11).fontColor($r('app.color.warning'))
+                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                      Text(rec.mode)
+                        .fontSize(9).fontColor($r('app.color.text_tertiary'))
+                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                    }
+                    .layoutWeight(2)
+                    .alignItems(HorizontalAlign.Start)
+
+                    Row({ space: 4 }) {
+                      Button('✎')
+                        .fontSize(12)
+                        .width(26).height(26)
+                        .padding(0)
+                        .backgroundColor($r('app.color.accent_soft'))
+                        .fontColor($r('app.color.accent'))
+                        .onClick(() => { this.editQso(rec); })
+                      Button('×')
+                        .fontSize(13)
+                        .width(26).height(26)
+                        .padding(0)
+                        .backgroundColor($r('app.color.danger_soft'))
+                        .fontColor($r('app.color.danger'))
+                        .onClick(() => { this.deleteQso(rec.id); })
+                    }
+                    .width(56)
                   }
                   .width('100%')
-
-                  Row() {
-                    Text(`交换 发:${cq.exchangeSent} 收:${cq.exchangeRecv}`)
-                      .fontSize(11).fontColor($r('app.color.text_secondary'))
-                      .layoutWeight(1)
-                    Text(`${cq.qsoDate} ${cq.timeOn}`)
-                      .fontSize(11).fontColor($r('app.color.text_secondary'))
-                  }
-                  .width('100%')
+                  .padding({ left: 14, right: 10, top: 9, bottom: 9 })
+                  .backgroundColor($r('app.color.card_bg'))
+                  .borderRadius(8)
                 }
-                .width('100%')
-                .padding(12)
-                .backgroundColor($r('app.color.card_bg'))
-                .borderRadius(10)
-              }
-            }, (cq: ContestQso) => cq.id.toString())
+              }, (rec: QsoFull) => rec.id.toString())
+            }
+            .width('100%')
+          } else {
+            Text(`显示 ${this.contestQsos.length.toString()} 条 · ${ContestService.contestDisplayName(this.filterContest)}`)
+              .fontSize(12).fontColor($r('app.color.text_secondary'))
+
+            Row() {
+              Text('呼号').layoutWeight(3).fontSize(10).fontColor($r('app.color.text_tertiary'))
+              Text('日期').layoutWeight(3).fontSize(10).fontColor($r('app.color.text_tertiary'))
+              Text('交换').layoutWeight(4).fontSize(10).fontColor($r('app.color.text_tertiary'))
+              Text('分数').layoutWeight(2).fontSize(10).fontColor($r('app.color.text_tertiary'))
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14 })
+
+            List({ space: 6 }) {
+              ForEach(this.contestQsos, (cq: ContestQso) => {
+                ListItem() {
+                  Row({ space: 6 }) {
+                    Column({ space: 2 }) {
+                      Text(cq.callsign)
+                        .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                      Row({ space: 4 }) {
+                        if (cq.multiplier) {
+                          Text('M').fontSize(9).fontColor($r('app.color.success'))
+                        }
+                        if (cq.duplicate) {
+                          Text('DUP').fontSize(9).fontColor($r('app.color.danger'))
+                        }
+                        Text(`${cq.band} ${cq.mode}`)
+                          .fontSize(9).fontColor($r('app.color.text_tertiary'))
+                          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
+                    }
+                    .layoutWeight(3)
+                    .alignItems(HorizontalAlign.Start)
+
+                    Column({ space: 1 }) {
+                      Text(this.dateCell(cq.qsoDate))
+                        .fontSize(9).fontColor($r('app.color.text_tertiary'))
+                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                      Text(this.timeCell(cq.timeOn))
+                        .fontSize(11).fontColor($r('app.color.text_secondary'))
+                        .fontFamily('monospace')
+                    }
+                    .layoutWeight(3)
+                    .alignItems(HorizontalAlign.Start)
+
+                    Text(`发:${cq.exchangeSent}  收:${cq.exchangeRecv}`)
+                      .layoutWeight(4)
+                      .fontSize(11).fontColor($r('app.color.text_secondary'))
+                      .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+
+                    Text(`${cq.points}`)
+                      .layoutWeight(2)
+                      .fontSize(12).fontColor($r('app.color.warning'))
+                      .maxLines(1)
+                  }
+                  .width('100%')
+                  .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+                  .backgroundColor($r('app.color.card_bg'))
+                  .borderRadius(8)
+                }
+              }, (cq: ContestQso) => cq.id.toString())
+            }
+            .width('100%')
           }
-          .layoutWeight(1)
-          .width('100%')
         }
+        .padding({ left: 16, right: 16, top: 16, bottom: 100 })
       }
-      .padding(16)
+      .width('100%')
+      .height('100%')
+      .scrollBar(BarState.Off)
+
+      // ===== 右下角快速记录浮窗按钮 =====
+      Button('📝')
+        .fontSize(22)
+        .width(56)
+        .height(56)
+        .borderRadius(28)
+        .backgroundColor($r('app.color.accent'))
+        .fontColor('#ffffff')
+        .shadow({ radius: 16, color: '#40000000', offsetY: 6 })
+        .margin({ right: 20, bottom: 28 })
+        .onClick(() => { this.openNewQso(); })
+        .bindSheet($$this.sheetOn, this.logForm(), {
+          height: SheetSize.LARGE,
+          dragBar: true,
+          backgroundColor: $r('app.color.page_bg'),
+          onDisappear: () => {
+            this.sheetOn = false;
+          }
+        })
     }
     .width('100%')
     .height('100%')
+    .backgroundColor($r('app.color.page_bg'))
   }
 }
 
