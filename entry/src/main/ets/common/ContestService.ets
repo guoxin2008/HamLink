@@ -9,7 +9,7 @@ import { DbService } from './DbService';
 import { lookupDxcc } from './DxccDatabase';
 
 /** 竞赛类型 */
-export type ContestType = 'cqww' | 'cqwpx' | 'arrldx' | 'waedc' | 'fieldday' | 'arrlss' | 'custom';
+export type ContestType = 'cqww' | 'cqwpx' | 'cqvhf' | 'iaru' | 'arrldx' | 'arrl10' | 'arrlvhf' | 'waedc' | 'fieldday' | 'arrlss' | 'custom';
 
 /** 竞赛规则 */
 export interface ContestRule {
@@ -145,7 +145,70 @@ const RULE_CQWPX: ContestRule = {
   needLocation: false,
   needAddress: false
 };
-const RULE_ARRLDX: ContestRule = {
+const RULE_CQVHF: ContestRule = {
+  type: 'cqvhf',
+  name: 'CQ World Wide VHF',
+  exchangeType: 'grid',
+  scoringMode: 'grid',
+  multiplierMode: 'grid',
+  bands: ['6m', '2m'],
+  modes: ['SSB', 'CW', 'FM', 'FT8'],
+  maxPower: 0,
+  exchangeMode: 'grid',
+  sentLabel: '网格（4 位）',
+  recvLabel: '对方网格',
+  exchangeHint: 'CQ VHF：交换呼号 + Maidenhead 网格（4 位，如 PM01），不需信号报告；6m 1 分 / 2m 2 分',
+  needLocation: true,
+  needAddress: false
+};
+const RULE_IARU: ContestRule = {
+  type: 'iaru',
+  name: 'IARU HF Championship',
+  exchangeType: 'ituzone',
+  scoringMode: 'dxcc',
+  multiplierMode: 'ituzone',
+  bands: ['160m', '80m', '40m', '20m', '15m', '10m'],
+  modes: ['CW', 'SSB'],
+  maxPower: 0,
+  exchangeMode: 'ituzone',
+  sentLabel: 'ITU 分区',
+  recvLabel: '对方 ITU 分区',
+  exchangeHint: 'IARU HF：RST + ITU 分区（本台 44 区）',
+  needLocation: true,
+  needAddress: false
+};
+const RULE_ARRL10: ContestRule = {
+  type: 'arrl10',
+  name: 'ARRL 10-Meter Contest',
+  exchangeType: 'state',
+  scoringMode: 'dxcc',
+  multiplierMode: 'state',
+  bands: ['10m'],
+  modes: ['CW', 'SSB'],
+  maxPower: 0,
+  exchangeMode: 'statePower',
+  sentLabel: '功率 W（DX 台）',
+  recvLabel: '州/省（W/VE）',
+  exchangeHint: 'ARRL 10m：美加发 RST+州/省；DX 台发 RST+功率（本台为 DX）',
+  needLocation: true,
+  needAddress: true
+};
+const RULE_ARRLVHF: ContestRule = {
+  type: 'arrlvhf',
+  name: 'ARRL VHF Contest',
+  exchangeType: 'grid',
+  scoringMode: 'grid',
+  multiplierMode: 'grid',
+  bands: ['6m', '2m'],
+  modes: ['SSB', 'CW', 'FM', 'FT8'],
+  maxPower: 0,
+  exchangeMode: 'grid',
+  sentLabel: '网格（4 位）',
+  recvLabel: '对方网格',
+  exchangeHint: 'ARRL VHF：RST + Maidenhead 网格（4 位）',
+  needLocation: true,
+  needAddress: false
+};const RULE_ARRLDX: ContestRule = {
   type: 'arrldx',
   name: 'ARRL DX Contest',
   exchangeType: 'state',
@@ -229,7 +292,11 @@ const RULE_CUSTOM: ContestRule = {
 const RULES: Map<string, ContestRule> = new Map<string, ContestRule>();
 RULES.set('cqww', RULE_CQWW);
 RULES.set('cqwpx', RULE_CQWPX);
+RULES.set('cqvhf', RULE_CQVHF);
+RULES.set('iaru', RULE_IARU);
 RULES.set('arrldx', RULE_ARRLDX);
+RULES.set('arrl10', RULE_ARRL10);
+RULES.set('arrlvhf', RULE_ARRLVHF);
 RULES.set('waedc', RULE_WAEDC);
 RULES.set('fieldday', RULE_FIELDDAY);
 RULES.set('arrlss', RULE_ARRLSS);
@@ -246,7 +313,7 @@ export class ContestService {
 
   /** 获取全部规则 */
   static getAllRules(): ContestRule[] {
-    return [RULE_CQWW, RULE_CQWPX, RULE_ARRLDX, RULE_WAEDC, RULE_FIELDDAY, RULE_ARRLSS, RULE_CUSTOM];
+    return [RULE_CQWW, RULE_CQWPX, RULE_CQVHF, RULE_IARU, RULE_ARRLDX, RULE_ARRL10, RULE_ARRLVHF, RULE_WAEDC, RULE_FIELDDAY, RULE_ARRLSS, RULE_CUSTOM];
   }
 
   /** 初始化竞赛表 */
@@ -605,16 +672,31 @@ export class ContestService {
   static cabrilloContestId(contestType: string, qsos: ContestQso[]): string {
     let hasCw = false;
     let hasRty = false;
+    let hasDigi = false;
     for (const q of qsos) {
       if (q.mode === 'CW') {
         hasCw = true;
       } else if (q.mode === 'RTTY') {
         hasRty = true;
+      } else if (q.mode !== 'SSB' && q.mode !== 'FM') {
+        hasDigi = true;
       }
     }
     const sfx = hasRty ? 'RTTY' : hasCw ? 'CW' : 'SSB';
     if (contestType === 'cqww') {
       return 'CQ-WW-' + sfx;
+    }
+    if (contestType === 'cqvhf') {
+      return hasDigi ? 'CQ-VHF-DIGI' : 'CQ-VHF-SSBCW';
+    }
+    if (contestType === 'iaru') {
+      return 'IARU-HF';
+    }
+    if (contestType === 'arrl10') {
+      return 'ARRL-10';
+    }
+    if (contestType === 'arrlvhf') {
+      return 'ARRL-VHF-JUN';
     }
     if (contestType === 'cqwpx') {
       return 'CQ-WPX-' + (hasRty ? 'RTTY' : hasCw ? 'CW' : 'SSB');

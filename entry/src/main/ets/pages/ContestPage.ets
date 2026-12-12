@@ -10,10 +10,10 @@ import { LocationService } from '../common/LocationService';
 import { freqToBand } from '../common/GridLocator';
 import { I18n } from '../common/I18n';
 
-const CONTEST_NAMES: string[] = ['CQ WW DX', 'CQ WPX', 'ARRL DX', 'WAE DC', 'Field Day', 'Sweepstakes', '自定义'];
+const CONTEST_NAMES: string[] = ['CQ WW DX', 'CQ WPX', 'CQ VHF', 'IARU HF', 'ARRL DX', 'ARRL 10m', 'ARRL VHF', 'WAE DC', 'Field Day', 'Sweepstakes', '自定义'];
 const EXP_POWER: string[] = ['HIGH', 'LOW', 'QRP'];
 const EXP_OP: string[] = ['SINGLE-OP', 'MULTI-OP', 'CHECKLOG'];
-const CONTEST_TYPES: ContestType[] = ['cqww', 'cqwpx', 'arrldx', 'waedc', 'fieldday', 'arrlss', 'custom'];
+const CONTEST_TYPES: ContestType[] = ['cqww', 'cqwpx', 'cqvhf', 'iaru', 'arrldx', 'arrl10', 'arrlvhf', 'waedc', 'fieldday', 'arrlss', 'custom'];
 const BANDS: string[] = ['160m', '80m', '40m', '20m', '15m', '10m', '6m', '2m'];
 const MODES: string[] = ['CW', 'SSB', 'FT8', 'FM', 'DIGI', 'RTTY'];
 
@@ -39,6 +39,8 @@ export struct ContestPage {
   @State fdRecvClass: string = '';
   @State fdRecvSection: string = '';
   @State myCall: string = '';
+  /** 本台网格（CQ VHF/ARRL VHF 交换码默认值） */
+  @State myGrid: string = '';
 
   // 状态
   @State lastResult: string = '';
@@ -81,6 +83,7 @@ export struct ContestPage {
   private async init(): Promise<void> {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.myCall = await LocationService.getHomeCallsign(ctx);
+    this.myGrid = await LocationService.getHomeGrid(ctx);
     await ContestService.initContestTable(ctx);
     await ContestService.initSessionTable(ctx);
     this.sessions = await ContestService.listSessions(ctx);
@@ -275,6 +278,10 @@ export struct ContestPage {
       }
     } else if (mode === 'ssExchange') {
       this.exchangeSent = serial + ' A 24 DX';
+    } else if (mode === 'grid') {
+      this.exchangeSent = this.myGrid !== '' ? this.myGrid.toUpperCase() : 'PM01';
+    } else if (mode === 'ituzone') {
+      this.exchangeSent = '44'; // 中国 ITU 44 区
     } else {
       this.exchangeSent = '';
     }
@@ -321,7 +328,8 @@ export struct ContestPage {
     if (this.rule.exchangeMode === 'fdSection') {
       exSent = `${this.fdSentClass.trim()} ${this.fdSentSection.trim().toUpperCase()}`.trim();
       exRecv = `${this.fdRecvClass.trim()} ${this.fdRecvSection.trim().toUpperCase()}`.trim();
-    } else if (this.rule.exchangeMode === 'statePower' || this.rule.exchangeMode === 'zone') {
+    } else if (this.rule.exchangeMode === 'statePower' || this.rule.exchangeMode === 'zone' ||
+      this.rule.exchangeMode === 'grid' || this.rule.exchangeMode === 'ituzone') {
       exRecv = exRecv.toUpperCase();
     }
 
