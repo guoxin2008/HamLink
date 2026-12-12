@@ -19,6 +19,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <string>
+#include <set>
 
 #include "ft8_lib/message.h"
 #include "ft8_lib/encode.h"
@@ -36,8 +37,14 @@
 #define RX_FREQ_OSR 2
 #define RX_MAX_CANDIDATES 140
 #define RX_MIN_SCORE 10
+/// 深度解码（第二遍）：更低同步门限 + 更高 LDPC 迭代数，提升弱信号解出率
+#define RX_MIN_SCORE_DEEP 6
 #define RX_LDPC_ITERATIONS 25
+#define RX_LDPC_ITERATIONS_DEEP 45
 #define RX_MAX_MESSAGES 50
+
+/// 深度解码开关（由 ArkTS 通过 ft8SetDeep 控制，默认开启）
+static bool g_deep_mode = true;
 
 // ==================== 发送侧：GFSK 波形合成 ====================
 
@@ -351,6 +358,93 @@ static napi_value Ft8RxProcess(napi_env env, napi_callback_info info)
     return row_ab;
 }
 
+/** 单轮解码：按给定同步门限/LDPC 迭代数解码候选，追加到 JSON（跨轮去重） */
+static void decode_pass(const ftx_waterfall_t* wf, int min_score, int ldpc_iters,
+                        std::set<std::string>* seen, std::string* json, int* first)
+{
+    ftx_candidate_t candidate_list[RX_MAX_CANDIDATES];
+    int num_candidates = ftx_find_candidates(wf, RX_MAX_CANDIDATES, candidate_list, min_score);
+    if (num_candidates <= 0) {
+        return;
+    }
+
+    ftx_message_t decoded[RX_MAX_MESSAGES];
+    ftx_message_t* decoded_hashtable[RX_MAX_MESSAGES];
+    for (int i = 0; i < RX_MAX_MESSAGES; ++i) {
+        decoded_hashtable[i] = nullptr;
+    }
+
+    for (int idx = 0; idx < num_candidates; ++idx) {
+        const ftx_candidate_t* cand = &candidate_list[idx];
+
+        float freq_hz = (g_mon.min_bin + cand->freq_offset +
+                         (float)cand->freq_sub / wf->freq_osr) / g_mon.symbol_period;
+        float time_sec = (cand->time_offset +
+                          (float)cand->time_sub / wf->time_osr) * g_mon.symbol_period;
+
+        ftx_message_t message;
+        ftx_decode_status_t status;
+        if (!ftx_decode_candidate(wf, cand, ldpc_iters, &message, &status)) {
+            continue;
+        }
+
+        // 去重哈希表（本轮内）
+        int idx_hash = message.hash % RX_MAX_MESSAGES;
+        bool found_empty_slot = false;
+        bool found_duplicate = false;
+        do {
+            if (decoded_hashtable[idx_hash] == nullptr) {
+                found_empty_slot = true;
+            } else if ((decoded_hashtable[idx_hash]->hash == message.hash) &&
+                       (0 == memcmp(decoded_hashtable[idx_hash]->payload, message.payload,
+                                    sizeof(message.payload)))) {
+                found_duplicate = true;
+            } else {
+                idx_hash = (idx_hash + 1) % RX_MAX_MESSAGES;
+            }
+        } while (!found_empty_slot && !found_duplicate);
+
+        if (found_duplicate) {
+            continue;
+        }
+        memcpy(&decoded[idx_hash], &message, sizeof(message));
+        decoded_hashtable[idx_hash] = &decoded[idx_hash];
+
+        char text[FTX_MAX_MESSAGE_LENGTH];
+        ftx_message_offsets_t offsets;
+        ftx_message_rc_t unpack_status = ftx_message_decode(&message, &g_hash_if, text, &offsets);
+        if (unpack_status != FTX_MESSAGE_RC_OK) {
+            snprintf(text, sizeof(text), "Error [%d] while unpacking!", (int)unpack_status);
+        }
+
+        // 跨轮去重：同一报文文本只输出一次（深度轮不重复输出普通轮已解出的消息）
+        std::string textKey(text);
+        if (seen->find(textKey) != seen->end()) {
+            continue;
+        }
+        seen->insert(textKey);
+
+        // 获取当前时间 HHMMSS
+        time_t now = time(nullptr);
+        struct tm tmv;
+        localtime_r(&now, &tmv);
+        char tbuf[16];
+        snprintf(tbuf, sizeof(tbuf), "%02d%02d%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+
+        float snr = cand->score * 0.5f;
+
+        if (!*first) {
+            *json += ",";
+        }
+        *first = 0;
+        char buf[256];
+        snprintf(buf, sizeof(buf),
+                 "{\"time\":\"%s\",\"snr\":%.1f,\"freq\":%.0f,\"dt\":%.2f,\"msg\":\"%s\"}",
+                 tbuf, snr, freq_hz, time_sec, text);
+        *json += buf;
+    }
+}
+
 /** 对累计的时隙数据解码，返回 JSON 数组字符串并复位监视器 */
 static napi_value Ft8RxDecode(napi_env env, napi_callback_info info)
 {
@@ -360,77 +454,13 @@ static napi_value Ft8RxDecode(napi_env env, napi_callback_info info)
 
     if (g_rx_active) {
         const ftx_waterfall_t* wf = &g_mon.wf;
+        std::set<std::string> seen;
 
-        ftx_candidate_t candidate_list[RX_MAX_CANDIDATES];
-        int num_candidates = ftx_find_candidates(wf, RX_MAX_CANDIDATES, candidate_list, RX_MIN_SCORE);
-
-        ftx_message_t decoded[RX_MAX_MESSAGES];
-        ftx_message_t* decoded_hashtable[RX_MAX_MESSAGES];
-        for (int i = 0; i < RX_MAX_MESSAGES; ++i) {
-            decoded_hashtable[i] = nullptr;
-        }
-
-        for (int idx = 0; idx < num_candidates; ++idx) {
-            const ftx_candidate_t* cand = &candidate_list[idx];
-
-            float freq_hz = (g_mon.min_bin + cand->freq_offset +
-                             (float)cand->freq_sub / wf->freq_osr) / g_mon.symbol_period;
-            float time_sec = (cand->time_offset +
-                              (float)cand->time_sub / wf->time_osr) * g_mon.symbol_period;
-
-            ftx_message_t message;
-            ftx_decode_status_t status;
-            if (!ftx_decode_candidate(wf, cand, RX_LDPC_ITERATIONS, &message, &status)) {
-                continue;
-            }
-
-            // 去重哈希表
-            int idx_hash = message.hash % RX_MAX_MESSAGES;
-            bool found_empty_slot = false;
-            bool found_duplicate = false;
-            do {
-                if (decoded_hashtable[idx_hash] == nullptr) {
-                    found_empty_slot = true;
-                } else if ((decoded_hashtable[idx_hash]->hash == message.hash) &&
-                           (0 == memcmp(decoded_hashtable[idx_hash]->payload, message.payload,
-                                        sizeof(message.payload)))) {
-                    found_duplicate = true;
-                } else {
-                    idx_hash = (idx_hash + 1) % RX_MAX_MESSAGES;
-                }
-            } while (!found_empty_slot && !found_duplicate);
-
-            if (found_duplicate) {
-                continue;
-            }
-            memcpy(&decoded[idx_hash], &message, sizeof(message));
-            decoded_hashtable[idx_hash] = &decoded[idx_hash];
-
-            char text[FTX_MAX_MESSAGE_LENGTH];
-            ftx_message_offsets_t offsets;
-            ftx_message_rc_t unpack_status = ftx_message_decode(&message, &g_hash_if, text, &offsets);
-            if (unpack_status != FTX_MESSAGE_RC_OK) {
-                snprintf(text, sizeof(text), "Error [%d] while unpacking!", (int)unpack_status);
-            }
-
-            // 获取当前时间 HHMMSS
-            time_t now = time(nullptr);
-            struct tm tmv;
-            localtime_r(&now, &tmv);
-            char tbuf[16];
-            snprintf(tbuf, sizeof(tbuf), "%02d%02d%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
-
-            float snr = cand->score * 0.5f;
-
-            if (!first) {
-                json += ",";
-            }
-            first = 0;
-            char buf[256];
-            snprintf(buf, sizeof(buf),
-                     "{\"time\":\"%s\",\"snr\":%.1f,\"freq\":%.0f,\"dt\":%.2f,\"msg\":\"%s\"}",
-                     tbuf, snr, freq_hz, time_sec, text);
-            json += buf;
+        // 第一遍：标准门限
+        decode_pass(wf, RX_MIN_SCORE, RX_LDPC_ITERATIONS, &seen, &json, &first);
+        // 第二遍：深度解码（可选），更弱同步 + 更多 LDPC 迭代
+        if (g_deep_mode) {
+            decode_pass(wf, RX_MIN_SCORE_DEEP, RX_LDPC_ITERATIONS_DEEP, &seen, &json, &first);
         }
 
         hashtable_cleanup(10);
@@ -443,6 +473,20 @@ static napi_value Ft8RxDecode(napi_env env, napi_callback_info info)
     return result;
 }
 
+/** 开关深度解码（默认开启）：false 时只做标准单遍解码 */
+static napi_value Ft8SetDeep(napi_env env, napi_callback_info info)
+{
+    size_t argc = 1;
+    napi_value argv[1];
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    bool en = true;
+    if (argc >= 1) {
+        napi_get_value_bool(env, argv[0], &en);
+    }
+    g_deep_mode = en;
+    return nullptr;
+}
+
 // ==================== 模块注册 ====================
 
 EXTERN_C_START
@@ -453,7 +497,8 @@ static napi_value Init(napi_env env, napi_value exports)
         { "ft8RxStart", nullptr, Ft8RxStart, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "ft8RxStop", nullptr, Ft8RxStop, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "ft8RxProcess", nullptr, Ft8RxProcess, nullptr, nullptr, nullptr, napi_default, nullptr },
-        { "ft8RxDecode", nullptr, Ft8RxDecode, nullptr, nullptr, nullptr, napi_default, nullptr }
+        { "ft8RxDecode", nullptr, Ft8RxDecode, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "ft8SetDeep", nullptr, Ft8SetDeep, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

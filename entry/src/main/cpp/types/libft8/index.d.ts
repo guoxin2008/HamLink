@@ -38,6 +38,12 @@ export const ft8RxProcess: (pcm: ArrayBuffer) => ArrayBuffer | null;
  */
 export const ft8RxDecode: () => string;
 
+/**
+ * 开关深度解码（默认开启）：第二遍以更低同步门限与更高 LDPC 迭代数补充解码弱信号
+ * @param enabled true=深度解码，false=仅标准单遍
+ */
+export const ft8SetDeep: (enabled: boolean) => void;
+
 // ==================== LoTW 签名 ====================
 
 /**

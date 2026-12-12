@@ -5,9 +5,11 @@
  *
  * ⚠️ 合规提醒：实际发射需持有有效业余电台执照并遵守当地法规。
  */
-import { ft8RxStart, ft8RxStop, ft8RxProcess, ft8RxDecode, ft8WaveTx } from 'libft8.so';
+import { ft8RxStart, ft8RxStop, ft8RxProcess, ft8RxDecode, ft8WaveTx, ft8SetDeep } from 'libft8.so';
 import { audio } from '@kit.AudioKit';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
+import { RadioMode } from '../common/CatService';
 import { Ft8MessageParser, ParsedFt8 } from '../common/Ft8MessageParser';
 import { DbService, QsoInput } from '../common/DbService';
 import { lookupDxcc } from '../common/DxccDatabase';
@@ -138,12 +140,21 @@ export struct FT8TrcvPage {
   @State lastTxMsg: string = '';
   @State cqCount: number = 0;
   @State retryCount: number = 0;
-  @State onlyCq: boolean = false;
+  /** 解码列表过滤：0=全部 1=仅CQ 2=仅我 */
+  @State filterMode: number = 0;
+  /** 深度解码（原生第二遍：低门限 + 高迭代） */
+  @State deepDecode: boolean = true;
+  /** 当前时隙奇偶（EVEN/ODD） */
+  @State slotEven: boolean = true;
+  /** 距下次我方发射时隙的秒数 */
+  @State txInSec: number = 0;
   @State showSetup: boolean = true;
 
   private peakDecay: number = 0;
   private player: Ft8Player = new Ft8Player();
   private mgr: RadioManager = new RadioManager();
+  /** 设置持久化 */
+  private prefsStore: preferences.Preferences | null = null;
   private capturer: audio.AudioCapturer | null = null;
   private pendingBytes: Uint8Array = new Uint8Array(0);
   private rows: Uint8Array[] = [];
@@ -185,6 +196,7 @@ export struct FT8TrcvPage {
     for (let i = 0; i < 64; i++) {
       this.colorLUT.push(this.colorFor(i / 63));
     }
+    this.loadSettings();
     LocationService.getHomeCallsign(ctx).then((c: string) => {
       if (this.myCall === '' && c !== '') {
         this.myCall = c.toUpperCase();
@@ -196,6 +208,79 @@ export struct FT8TrcvPage {
       }
     });
     this.radioConnected = this.mgr.isConnected();
+  }
+
+  /** 波段联动电台：设置频率（FT8 拨号频率）+ USB + DATA 模式 */
+  private async applyBandToRadio(): Promise<void> {
+    if (!this.mgr.isConnected()) {
+      return;
+    }
+    const freqHz = Math.round(FT8_BANDS[this.bandIdx].freq * 1000000);
+    try {
+      const okFreq = await this.mgr.setFrequency(freqHz);
+      const okMode = await this.mgr.setMode(RadioMode.USB);
+      const okData = await this.mgr.setDataMode(true);
+      if (okFreq && okMode && okData) {
+        this.statusText = `电台已调谐至 ${FT8_BANDS[this.bandIdx].label} USB-D`;
+      } else {
+        this.statusText = '电台调谐部分失败，请检查连接';
+      }
+    } catch (_e) {
+      this.statusText = '电台调谐失败';
+    }
+  }
+
+  /** 读取持久化设置（音调/时隙/波段/音频源/过滤/深度解码） */
+  private async loadSettings(): Promise<void> {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    try {
+      this.prefsStore = await preferences.getPreferences(ctx, 'ft8_settings');
+      const p = this.prefsStore;
+      const vTone = p.getSync('txTone', 800);
+      if (typeof vTone === 'number') {
+        this.txTone = vTone;
+      }
+      const vParity = p.getSync('txParity', 0);
+      if (typeof vParity === 'number') {
+        this.txParity = vParity;
+      }
+      const vBand = p.getSync('bandIdx', 4);
+      if (typeof vBand === 'number' && vBand >= 0 && vBand < FT8_BANDS.length) {
+        this.bandIdx = vBand;
+      }
+      const vSrc = p.getSync('audioSource', 0);
+      if (typeof vSrc === 'number') {
+        this.audioSource = vSrc;
+      }
+      const vFilter = p.getSync('filterMode', 0);
+      if (typeof vFilter === 'number') {
+        this.filterMode = vFilter;
+      }
+      const vDeep = p.getSync('deepDecode', true);
+      if (typeof vDeep === 'boolean') {
+        this.deepDecode = vDeep;
+      }
+    } catch (_e) {
+      // 读取失败使用默认值
+    }
+    ft8SetDeep(this.deepDecode);
+  }
+
+  /** 保存持久化设置 */
+  private saveSettings(): void {
+    const p = this.prefsStore;
+    if (p === null) {
+      return;
+    }
+    p.putSync('txTone', this.txTone);
+    p.putSync('txParity', this.txParity);
+    p.putSync('bandIdx', this.bandIdx);
+    p.putSync('audioSource', this.audioSource);
+    p.putSync('filterMode', this.filterMode);
+    p.putSync('deepDecode', this.deepDecode);
+    p.flush().catch((_e: Error): void => {
+      // 忽略刷盘失败
+    });
   }
 
   aboutToDisappear(): void {
@@ -430,6 +515,12 @@ export struct FT8TrcvPage {
     this.slotProgress = Math.max(0, Math.min(1, 1 - remain / SLOT_MS));
     const d = new Date();
     this.utcText = pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds());
+    // 时隙奇偶 + 距下次我方发射时隙
+    const curSlotIdx = Math.floor(now / SLOT_MS);
+    this.slotEven = curSlotIdx % 2 === 0;
+    const nextB = (curSlotIdx + 1) * SLOT_MS;
+    const txAt = ((curSlotIdx + 1) % 2 === this.txParity) ? nextB : nextB + SLOT_MS;
+    this.txInSec = Math.max(0, Math.ceil((txAt - now) / 1000));
     if (!this.feedReady) {
       this.statusText = `监听中 · 对齐时隙 ${this.countdown}s`;
     }
@@ -1103,7 +1194,7 @@ export struct FT8TrcvPage {
   }
 
   private visibleMessages(): RxMessage[] {
-    if (!this.onlyCq) {
+    if (this.filterMode === 0) {
       return this.messages;
     }
     const out: RxMessage[] = [];
@@ -1112,12 +1203,29 @@ export struct FT8TrcvPage {
       if (m.parsed === null) {
         continue;
       }
-      if (m.parsed.type === 'cq' || m.parsed.type === 'cq_dx' ||
-        (me !== '' && m.parsed.myCall === me)) {
-        out.push(m);
+      if (this.filterMode === 1) {
+        // 仅 CQ
+        if (m.parsed.type === 'cq' || m.parsed.type === 'cq_dx') {
+          out.push(m);
+        }
+      } else {
+        // 仅我：报文收发双方包含我的呼号
+        if (me !== '' && (m.parsed.myCall === me || m.parsed.dxCall === me)) {
+          out.push(m);
+        }
       }
     }
     return out;
+  }
+
+  private filterLabel(): string {
+    if (this.filterMode === 1) {
+      return '仅 CQ';
+    }
+    if (this.filterMode === 2) {
+      return '仅我';
+    }
+    return '全部';
   }
 
   private typeColor(type: string): string {
@@ -1177,6 +1285,9 @@ export struct FT8TrcvPage {
           .onSelect((index: number) => {
             if (index >= 0 && index < FT8_BANDS.length) {
               this.bandIdx = index;
+              this.saveSettings();
+              // 电台已连接时联动调谐（频率 + USB + DATA）
+              this.applyBandToRadio();
             }
           })
 
@@ -1186,6 +1297,22 @@ export struct FT8TrcvPage {
           .fontFamily('monospace')
 
         Blank()
+
+        // 时隙奇偶 + 距下次发射
+        Row({ space: 4 }) {
+          Text(this.slotEven ? 'EVEN' : 'ODD')
+            .fontSize(9)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.slotEven === (this.txParity === 0) ? C_GREEN : C_SUB)
+            .backgroundColor(C_CARD2)
+            .borderRadius(4)
+            .padding({ left: 5, right: 5, top: 2, bottom: 2 })
+          Text(this.running ? `发 ${this.txInSec}s` : '发 --')
+            .fontSize(9)
+            .fontColor(C_AMBER)
+            .fontFamily('monospace')
+        }
+        .alignItems(VerticalAlign.Center)
 
         Column({ space: 1 }) {
           Text(this.utcText)
@@ -1285,13 +1412,16 @@ export struct FT8TrcvPage {
         Text('点击瀑布图设置发射音调')
           .fontSize(9).fontColor('#5c7189')
         Blank()
-        Text(this.onlyCq ? '仅 CQ' : '全部')
+        Text(this.filterLabel())
           .fontSize(10)
-          .fontColor(this.onlyCq ? C_ACCENT : C_SUB)
-          .backgroundColor(this.onlyCq ? '#133040' : C_CARD2)
+          .fontColor(this.filterMode !== 0 ? C_ACCENT : C_SUB)
+          .backgroundColor(this.filterMode !== 0 ? '#133040' : C_CARD2)
           .borderRadius(8)
           .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-          .onClick(() => { this.onlyCq = !this.onlyCq; })
+          .onClick(() => {
+            this.filterMode = (this.filterMode + 1) % 3;
+            this.saveSettings();
+          })
         Text('清空')
           .fontSize(10).fontColor(C_SUB)
           .padding({ left: 6, right: 6, top: 3, bottom: 3 })
@@ -1377,6 +1507,7 @@ export struct FT8TrcvPage {
               if (m.freq >= WF_FMIN && m.freq <= WF_FMAX) {
                 this.txTone = Math.round(m.freq / 10) * 10;
                 this.drawWaterfall();
+                this.saveSettings();
               }
             })
           }
@@ -1433,6 +1564,7 @@ export struct FT8TrcvPage {
               .height(28)
               .onSelect((idx: number) => {
                 this.audioSource = idx;
+                this.saveSettings();
                 if (idx === 1 && !this.mgr.isConnected()) {
                   this.radioConnected = false;
                   this.toast('请先在「电台」页连接 ICOM WLAN');
@@ -1459,8 +1591,18 @@ export struct FT8TrcvPage {
               .height(28)
               .onSelect((idx: number) => {
                 this.txParity = idx;
+                this.saveSettings();
                 this.statusText = `发射时隙已设为${SLOT_OPTIONS[idx]}（每 30 秒发射一次）`;
               })
+          }
+          Row({ space: 4 }) {
+            Toggle({ type: ToggleType.Switch, isOn: this.deepDecode })
+              .onChange((on: boolean) => {
+                this.deepDecode = on;
+                ft8SetDeep(on);
+                this.saveSettings();
+              })
+            Text('深度解码').fontSize(10).fontColor(C_TEXT)
           }
           if (this.expCat) {
             Row({ space: 4 }) {
