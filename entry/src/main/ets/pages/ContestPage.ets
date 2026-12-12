@@ -4,7 +4,7 @@
  */
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
-import { ContestService, ContestRule, ContestQso, ContestScore, ContestType } from '../common/ContestService';
+import { ContestService, ContestRule, ContestQso, ContestScore, ContestType, ContestSession } from '../common/ContestService';
 import { LocationService } from '../common/LocationService';
 import { freqToBand } from '../common/GridLocator';
 import { I18n } from '../common/I18n';
@@ -36,6 +36,17 @@ export struct ContestPage {
   @State lastResult: string = '';
   @State dupWarning: boolean = false;
 
+  // 竞赛会话管理
+  @State sessions: ContestSession[] = [];
+  @State activeSessionId: number = 0;
+  @State sessSheetOn: boolean = false;
+  @State sessName: string = '';
+  @State sessTypeIdx: number = 0;
+  @State sessStart: string = '';
+  @State sessEnd: string = '';
+  @State sessionInfo: string = '';
+  private typeQsos: ContestQso[] = [];
+
   aboutToAppear(): void {
     this.init();
   }
@@ -44,8 +55,136 @@ export struct ContestPage {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.myCall = await LocationService.getHomeCallsign(ctx);
     await ContestService.initContestTable(ctx);
+    await ContestService.initSessionTable(ctx);
+    this.sessions = await ContestService.listSessions(ctx);
     await this.reload();
     this.updateExchangeSent();
+  }
+
+  /** YYYY-MM-DD HHMM 格式化 */
+  private fmtDateTime(ms: number): string {
+    const d = new Date(ms);
+    const pad = (n: number): string => n < 10 ? '0' + n.toString() : n.toString();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}${pad(d.getMinutes())}`;
+  }
+
+  /** 解析 YYYY-MM-DD HHMM（也接受 HH:MM），失败返回 0 */
+  private parseDateTime(s: string): number {
+    const m = s.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):?(\d{2})$/);
+    if (m === null) {
+      return 0;
+    }
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), 0);
+    return d.getTime();
+  }
+
+  /** 打开新建竞赛表单（默认当前时间 ~ +24h） */
+  private openSessSheet(): void {
+    const now = Date.now();
+    this.sessName = this.rule.name;
+    this.sessTypeIdx = this.selectedContest;
+    this.sessStart = this.fmtDateTime(now);
+    this.sessEnd = this.fmtDateTime(now + 24 * 3600 * 1000);
+    this.sessSheetOn = true;
+  }
+
+  /** 创建竞赛会话 */
+  private async createSessionFromForm(): Promise<void> {
+    const name = this.sessName.trim();
+    const startMs = this.parseDateTime(this.sessStart);
+    const endMs = this.parseDateTime(this.sessEnd);
+    if (name === '') {
+      this.getUIContext().getPromptAction().showToast({ message: '请输入竞赛名称' });
+      return;
+    }
+    if (startMs === 0 || endMs === 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '时间格式应为 YYYY-MM-DD HHMM' });
+      return;
+    }
+    if (endMs <= startMs) {
+      this.getUIContext().getPromptAction().showToast({ message: '结束时间必须晚于开始时间' });
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const type = CONTEST_TYPES[this.sessTypeIdx];
+    const id = await ContestService.createSession(ctx, type, name, startMs, endMs);
+    this.sessions = await ContestService.listSessions(ctx);
+    this.activeSessionId = id;
+    this.sessSheetOn = false;
+    this.applySessionView();
+    this.getUIContext().getPromptAction().showToast({ message: '竞赛已创建: ' + name });
+  }
+
+  /** 删除竞赛会话 */
+  private async removeSession(id: number): Promise<void> {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    await ContestService.deleteSession(ctx, id);
+    if (this.activeSessionId === id) {
+      this.activeSessionId = 0;
+    }
+    this.sessions = await ContestService.listSessions(ctx);
+    this.applySessionView();
+  }
+
+  /** 选择/取消选择竞赛会话 */
+  private selectSession(id: number): void {
+    this.activeSessionId = this.activeSessionId === id ? 0 : id;
+    this.applySessionView();
+  }
+
+  /** 依当前会话窗口过滤 QSO 并重算积分 */
+  private applySessionView(): void {
+    if (this.activeSessionId === 0) {
+      this.qsos = this.typeQsos;
+      this.score = this.computeScore(this.typeQsos);
+      this.sessionInfo = '';
+      return;
+    }
+    let sess: ContestSession | null = null;
+    for (const s of this.sessions) {
+      if (s.id === this.activeSessionId) {
+        sess = s;
+        break;
+      }
+    }
+    if (sess === null) {
+      this.qsos = this.typeQsos;
+      this.score = this.computeScore(this.typeQsos);
+      this.sessionInfo = '';
+      return;
+    }
+    const filtered = ContestService.filterQsosByWindow(this.typeQsos, sess.startMs, sess.endMs);
+    this.qsos = filtered;
+    this.score = this.computeScore(filtered);
+    this.sessionInfo = `${sess.name} · 窗口内 ${filtered.length} 条`;
+  }
+
+  /** 从 QSO 列表计算积分 */
+  private computeScore(qsos: ContestQso[]): ContestScore {
+    let valid = 0;
+    let dups = 0;
+    let mults = 0;
+    let points = 0;
+    for (const q of qsos) {
+      if (q.duplicate) {
+        dups++;
+      } else {
+        valid++;
+        points += q.points;
+      }
+      if (q.multiplier) {
+        mults++;
+      }
+    }
+    const s: ContestScore = {
+      totalQso: qsos.length,
+      validQso: valid,
+      duplicates: dups,
+      multipliers: mults,
+      totalPoints: points,
+      finalScore: points * (mults > 0 ? mults : 1)
+    };
+    return s;
   }
 
   /** 更新发出的交换码 */
@@ -70,8 +209,8 @@ export struct ContestPage {
   private async reload(): Promise<void> {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const type = CONTEST_TYPES[this.selectedContest];
-    this.qsos = await ContestService.loadQsos(ctx, type);
-    this.score = await ContestService.getScore(ctx, type);
+    this.typeQsos = await ContestService.loadQsos(ctx, type);
+    this.applySessionView();
     this.updateExchangeSent();
   }
 
@@ -141,16 +280,24 @@ export struct ContestPage {
     this.getUIContext().getPromptAction().showToast({ message: '已清空' });
   }
 
-  /** 导出 Cabrillo */
+  /** 导出 Cabrillo（当前竞赛窗口内的 QSO，标准 v3 头/UTC/kHz） */
   private async exportCabrillo(): Promise<void> {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const type = CONTEST_TYPES[this.selectedContest];
-    const cab = await ContestService.exportCabrillo(ctx, type, this.myCall !== '' ? this.myCall : 'MYCALL');
-    const path = ctx.filesDir + '/contest_' + type + '.log';
+    const call = this.myCall !== '' ? this.myCall : 'MYCALL';
+    if (this.qsos.length === 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '当前没有可导出的 QSO' });
+      return;
+    }
+    const cab = ContestService.buildCabrilloV3(this.qsos, type, call);
+    const suffix = this.activeSessionId > 0 ? ('_' + this.activeSessionId.toString()) : '';
+    const path = ctx.filesDir + '/contest_' + type + suffix + '.cabrillo';
     const file = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
     fs.writeSync(file.fd, cab);
     fs.closeSync(file);
-    this.getUIContext().getPromptAction().showToast({ message: '已导出: ' + path });
+    this.getUIContext().getPromptAction().showToast({
+      message: 'Cabrillo 已导出（' + this.qsos.length.toString() + ' 条）: ' + path
+    });
   }
 
   build() {
@@ -173,6 +320,80 @@ export struct ContestPage {
           .height(32)
       }
       .width('100%')
+
+      // ===== 竞赛管理（创建/选择竞赛会话） =====
+      Column({ space: 6 }) {
+        Row({ space: 6 }) {
+          Text('竞赛管理')
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+          if (this.sessionInfo !== '') {
+            Text(this.sessionInfo)
+              .fontSize(10)
+              .fontColor($r('app.color.accent'))
+              .layoutWeight(1)
+              .maxLines(1)
+          } else {
+            Blank()
+          }
+          Text('＋ 新建')
+            .fontSize(12)
+            .fontColor($r('app.color.accent'))
+            .onClick(() => {
+              this.openSessSheet();
+            })
+        }
+        .width('100%')
+
+        if (this.sessions.length === 0) {
+          Text('未创建竞赛。创建后可按起止时间归属 QSO，并导出 Cabrillo 比赛日志。')
+            .fontSize(10)
+            .fontColor($r('app.color.text_tertiary'))
+            .width('100%')
+        } else {
+          Scroll() {
+            Row({ space: 6 }) {
+              ForEach(this.sessions, (s: ContestSession) => {
+                Row({ space: 6 }) {
+                  Column({ space: 1 }) {
+                    Text(s.name)
+                      .fontSize(11)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.activeSessionId === s.id ? $r('app.color.accent') : $r('app.color.text_primary'))
+                      .maxLines(1)
+                    Text(`${this.fmtDateTime(s.startMs)} ~ ${this.fmtDateTime(s.endMs)}`)
+                      .fontSize(8)
+                      .fontColor($r('app.color.text_tertiary'))
+                      .fontFamily('monospace')
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  Text('×')
+                    .fontSize(12)
+                    .fontColor($r('app.color.danger'))
+                    .onClick(() => {
+                      this.removeSession(s.id);
+                    })
+                }
+                .padding({ left: 10, right: 8, top: 6, bottom: 6 })
+                .borderRadius(10)
+                .backgroundColor(this.activeSessionId === s.id
+                  ? $r('app.color.accent_soft') : $r('app.color.page_bg'))
+                .onClick(() => {
+                  this.selectSession(s.id);
+                })
+              }, (s: ContestSession) => s.id.toString())
+            }
+          }
+          .scrollable(ScrollDirection.Horizontal)
+          .scrollBar(BarState.Off)
+          .width('100%')
+        }
+      }
+      .width('100%')
+      .padding(10)
+      .borderRadius(12)
+      .backgroundColor($r('app.color.card_bg'))
 
       // 积分概览
       Row({ space: 8 }) {
@@ -332,6 +553,90 @@ export struct ContestPage {
     .padding(16)
     .width('100%')
     .height('100%')
+    .bindSheet($$this.sessSheetOn, this.sessForm(), {
+      height: SheetSize.MEDIUM,
+      dragBar: true,
+      onDisappear: () => {
+        this.sessSheetOn = false;
+      }
+    })
+  }
+
+  /** 新建竞赛表单 */
+  @Builder
+  sessForm() {
+    Column({ space: 10 }) {
+      Row() {
+        Text('新建竞赛')
+          .fontSize(17)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+        Blank()
+        Text('按起止时间归属 QSO')
+          .fontSize(10)
+          .fontColor($r('app.color.text_tertiary'))
+      }
+      .width('100%')
+
+      Row({ space: 8 }) {
+        Text('类型').fontSize(12).fontColor($r('app.color.text_secondary'))
+        Select(CONTEST_NAMES.map((n: string): SelectOption => { return { value: n }; }))
+          .selected(this.sessTypeIdx)
+          .value(CONTEST_NAMES[this.sessTypeIdx])
+          .layoutWeight(1)
+          .height(32)
+          .onSelect((idx: number) => {
+            this.sessTypeIdx = idx;
+            this.sessName = ContestService.getRule(CONTEST_TYPES[idx]).name;
+          })
+      }
+      .width('100%')
+
+      TextInput({ text: this.sessName, placeholder: '竞赛名称' })
+        .width('100%')
+        .height(38)
+        .backgroundColor($r('app.color.page_bg'))
+        .fontColor($r('app.color.text_primary'))
+        .placeholderColor($r('app.color.text_tertiary'))
+        .onChange((v: string) => { this.sessName = v; })
+
+      Row({ space: 8 }) {
+        Text('开始').fontSize(12).fontColor($r('app.color.text_secondary'))
+        TextInput({ text: this.sessStart, placeholder: 'YYYY-MM-DD HHMM' })
+          .layoutWeight(1)
+          .height(38)
+          .fontFamily('monospace')
+          .backgroundColor($r('app.color.page_bg'))
+          .fontColor($r('app.color.text_primary'))
+          .placeholderColor($r('app.color.text_tertiary'))
+          .onChange((v: string) => { this.sessStart = v; })
+      }
+      .width('100%')
+
+      Row({ space: 8 }) {
+        Text('结束').fontSize(12).fontColor($r('app.color.text_secondary'))
+        TextInput({ text: this.sessEnd, placeholder: 'YYYY-MM-DD HHMM' })
+          .layoutWeight(1)
+          .height(38)
+          .fontFamily('monospace')
+          .backgroundColor($r('app.color.page_bg'))
+          .fontColor($r('app.color.text_primary'))
+          .placeholderColor($r('app.color.text_tertiary'))
+          .onChange((v: string) => { this.sessEnd = v; })
+      }
+      .width('100%')
+
+      Button('创建竞赛')
+        .width('100%')
+        .height(42)
+        .fontSize(15)
+        .backgroundColor($r('app.color.accent'))
+        .onClick(() => {
+          this.createSessionFromForm();
+        })
+    }
+    .width('100%')
+    .padding({ left: 18, right: 18, top: 8, bottom: 20 })
   }
 }
 

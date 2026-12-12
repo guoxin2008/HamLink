@@ -53,6 +53,15 @@ export interface ContestScore {
   finalScore: number;   // totalPoints × multipliers
 }
 
+/** 竞赛会话（一次比赛实例：类型 + 起止时间） */
+export interface ContestSession {
+  id: number;
+  contestType: string;
+  name: string;
+  startMs: number;
+  endMs: number;
+}
+
 /** saveQso 入参（不含自动生成字段） */
 export interface ContestQsoInput {
   contestType: string;
@@ -440,5 +449,244 @@ export class ContestService {
 
     cab += 'END-OF-LOG:\r\n';
     return cab;
+  }
+
+  // ==================== 竞赛会话（先创建竞赛：类型 + 起止时间） ====================
+
+  /** 初始化竞赛会话表 */
+  static async initSessionTable(ctx: common.UIAbilityContext): Promise<void> {
+    const store = await DbService.getStore(ctx);
+    try {
+      await store.executeSql(
+        `CREATE TABLE IF NOT EXISTS contest_session (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          contest_type TEXT DEFAULT 'custom',
+          name TEXT DEFAULT '',
+          start_ms INTEGER DEFAULT 0,
+          end_ms INTEGER DEFAULT 0,
+          created_at INTEGER DEFAULT 0
+        )`
+      );
+    } catch (_e) {
+      // 表已存在
+    }
+  }
+
+  /** 创建竞赛会话 */
+  static async createSession(
+    ctx: common.UIAbilityContext,
+    contestType: string,
+    name: string,
+    startMs: number,
+    endMs: number
+  ): Promise<number> {
+    await ContestService.initSessionTable(ctx);
+    const store = await DbService.getStore(ctx);
+    const bucket: relationalStore.ValuesBucket = {
+      'contest_type': contestType,
+      'name': name,
+      'start_ms': startMs,
+      'end_ms': endMs,
+      'created_at': Date.now()
+    };
+    return await store.insert('contest_session', bucket);
+  }
+
+  /** 竞赛会话列表（按开始时间倒序） */
+  static async listSessions(ctx: common.UIAbilityContext): Promise<ContestSession[]> {
+    await ContestService.initSessionTable(ctx);
+    const store = await DbService.getStore(ctx);
+    const pred = new relationalStore.RdbPredicates('contest_session');
+    pred.orderByDesc('start_ms');
+    const rs = await store.query(pred, ['id', 'contest_type', 'name', 'start_ms', 'end_ms']);
+    const out: ContestSession[] = [];
+    while (rs.goToNextRow()) {
+      out.push({
+        id: rs.getLong(rs.getColumnIndex('id')),
+        contestType: rs.getString(rs.getColumnIndex('contest_type')),
+        name: rs.getString(rs.getColumnIndex('name')),
+        startMs: rs.getLong(rs.getColumnIndex('start_ms')),
+        endMs: rs.getLong(rs.getColumnIndex('end_ms'))
+      });
+    }
+    rs.close();
+    return out;
+  }
+
+  /** 删除竞赛会话（不删除已记录的 QSO） */
+  static async deleteSession(ctx: common.UIAbilityContext, id: number): Promise<void> {
+    await ContestService.initSessionTable(ctx);
+    const store = await DbService.getStore(ctx);
+    const pred = new relationalStore.RdbPredicates('contest_session');
+    pred.equalTo('id', id);
+    await store.delete(pred);
+  }
+
+  // ==================== Cabrillo 导出（RFC 规范 v3） ====================
+
+  /** 判断会话时间窗内的 QSO（qsoDate=YYYYMMDD, timeOn=HHMMSS，本地时间） */
+  static filterQsosByWindow(qsos: ContestQso[], startMs: number, endMs: number): ContestQso[] {
+    const out: ContestQso[] = [];
+    for (const q of qsos) {
+      const t = ContestService.qsoLocalMs(q);
+      if (t >= startMs && t <= endMs) {
+        out.push(q);
+      }
+    }
+    return out;
+  }
+
+  /** QSO 本地时间戳（容错解析） */
+  static qsoLocalMs(q: ContestQso): number {
+    const d = q.qsoDate;
+    const t = q.timeOn;
+    if (d.length < 8) {
+      return 0;
+    }
+    const y = Number(d.substring(0, 4));
+    const mo = Number(d.substring(4, 6));
+    const da = Number(d.substring(6, 8));
+    const hh = t.length >= 2 ? Number(t.substring(0, 2)) : 0;
+    const mi = t.length >= 4 ? Number(t.substring(2, 4)) : 0;
+    const ss = t.length >= 6 ? Number(t.substring(4, 6)) : 0;
+    return new Date(y, mo - 1, da, hh, mi, ss).getTime();
+  }
+
+  /** Cabrillo CONTEST 标识（按模式细分） */
+  static cabrilloContestId(contestType: string, qsos: ContestQso[]): string {
+    let hasCw = false;
+    let hasRty = false;
+    for (const q of qsos) {
+      if (q.mode === 'CW') {
+        hasCw = true;
+      } else if (q.mode === 'RTTY') {
+        hasRty = true;
+      }
+    }
+    const sfx = hasRty ? 'RTTY' : hasCw ? 'CW' : 'SSB';
+    if (contestType === 'cqww') {
+      return 'CQ-WW-' + sfx;
+    }
+    if (contestType === 'arrldx') {
+      return 'ARRL-DX-' + (hasCw && !hasRty ? 'CW' : 'SSB');
+    }
+    if (contestType === 'fieldday') {
+      return 'ARRL-FIELD-DAY';
+    }
+    if (contestType === 'waedc') {
+      return 'DARC-WAEDC-' + sfx;
+    }
+    return 'GENERAL';
+  }
+
+  /** Cabrillo 模式列 */
+  private static cabMode(mode: string): string {
+    if (mode === 'CW') {
+      return 'CW';
+    }
+    if (mode === 'SSB') {
+      return 'PH';
+    }
+    if (mode === 'FM') {
+      return 'FM';
+    }
+    if (mode === 'RTTY') {
+      return 'RY';
+    }
+    return 'DG';
+  }
+
+  /** 频段→kHz（freq 缺失时兜底） */
+  private static bandToKhz(band: string): number {
+    const map: Record<string, number> = {
+      '160m': 1830, '80m': 3700, '40m': 7100, '30m': 10120, '20m': 14070,
+      '17m': 18100, '15m': 21070, '12m': 24915, '10m': 28070, '6m': 50300,
+      '2m': 144300
+    };
+    const v = map[band];
+    return v !== undefined ? v : 0;
+  }
+
+  /** 生成 Cabrillo v3 文本（UTC 时间、kHz 频率、按时间升序） */
+  static buildCabrilloV3(qsos: ContestQso[], contestType: string, myCall: string): string {
+    // 时间升序
+    const sorted = qsos.slice();
+    sorted.sort((a: ContestQso, b: ContestQso): number => {
+      return ContestService.qsoLocalMs(a) - ContestService.qsoLocalMs(b);
+    });
+
+    // 统计（去重不计分）
+    let points = 0;
+    let mults = 0;
+    let hasCw = false;
+    let hasSsb = false;
+    let hasRty = false;
+    let hasDigi = false;
+    for (const q of sorted) {
+      if (!q.duplicate) {
+        points += q.points;
+      }
+      if (q.multiplier) {
+        mults++;
+      }
+      if (q.mode === 'CW') {
+        hasCw = true;
+      } else if (q.mode === 'SSB') {
+        hasSsb = true;
+      } else if (q.mode === 'RTTY') {
+        hasRty = true;
+      } else {
+        hasDigi = true;
+      }
+    }
+    const modeKinds = (hasCw ? 1 : 0) + (hasSsb ? 1 : 0) + (hasRty ? 1 : 0) + (hasDigi ? 1 : 0);
+    const catMode = modeKinds > 1 ? 'MIXED' : hasCw ? 'CW' : hasSsb ? 'SSB' : hasRty ? 'RTTY' : 'DIGI';
+    const claimed = points * (mults > 0 ? mults : 1);
+
+    let cab = 'START-OF-LOG: 3.0\r\n';
+    cab += 'CREATED-BY: HamLink v1.0.3\r\n';
+    cab += 'CONTEST: ' + ContestService.cabrilloContestId(contestType, sorted) + '\r\n';
+    cab += 'CALLSIGN: ' + myCall + '\r\n';
+    cab += 'CATEGORY-OPERATOR: SINGLE-OP\r\n';
+    cab += 'CATEGORY-ASSISTED: NON-ASSISTED\r\n';
+    cab += 'CATEGORY-BAND: ALL\r\n';
+    cab += 'CATEGORY-MODE: ' + catMode + '\r\n';
+    cab += 'CATEGORY-POWER: LOW\r\n';
+    cab += 'CATEGORY-STATION: FIXED\r\n';
+    cab += 'CATEGORY-TRANSMITTER: ONE\r\n';
+    cab += 'CLAIMED-SCORE: ' + claimed.toString() + '\r\n';
+    cab += 'OPERATORS: ' + myCall + '\r\n';
+    cab += 'NAME: \r\n';
+    cab += 'ADDRESS: \r\n';
+    cab += 'SOAPBOX: Generated by HamLink\r\n';
+
+    for (const q of sorted) {
+      // 本地时间 → UTC
+      const localMs = ContestService.qsoLocalMs(q);
+      const utc = new Date(localMs);
+      const yyyy = utc.getUTCFullYear().toString();
+      const mo = ContestService.pad4(utc.getUTCMonth() + 1);
+      const da = ContestService.pad4(utc.getUTCDate());
+      const hh = ContestService.pad4(utc.getUTCHours());
+      const mi = ContestService.pad4(utc.getUTCMinutes());
+      const dateUtc = yyyy + '-' + mo + '-' + da;
+      const timeUtc = hh + mi;
+      // 频率 kHz
+      let khz = Math.round(q.freq * 1000);
+      if (khz <= 0) {
+        khz = ContestService.bandToKhz(q.band);
+      }
+      const ex1 = q.exchangeSent !== '' ? q.exchangeSent : '-';
+      const ex2 = q.exchangeRecv !== '' ? q.exchangeRecv : '-';
+      cab += 'QSO: ' + khz.toString() + ' ' + ContestService.cabMode(q.mode) + ' ' +
+        dateUtc + ' ' + timeUtc + ' ' + myCall + ' ' +
+        q.rstSent + ' ' + ex1 + ' ' + q.callsign + ' ' + q.rstRecv + ' ' + ex2 + '\r\n';
+    }
+    cab += 'END-OF-LOG:\r\n';
+    return cab;
+  }
+
+  private static pad4(n: number): string {
+    return n < 10 ? '0' + n.toString() : n.toString();
   }
 }
