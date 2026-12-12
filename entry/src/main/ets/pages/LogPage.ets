@@ -6,7 +6,7 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { picker } from '@kit.CoreFileKit';
-import { lookupDxcc } from '../common/DxccDatabase';
+import { lookupDxcc, countryColorFor } from '../common/DxccDatabase';
 import { freqToBand, gridToLatLng, distanceKm, bearingDeg, bearingText } from '../common/GridLocator';
 import { LocationService } from '../common/LocationService';
 import { QsoAnalyzer, QsoFull } from '../common/QsoAnalyzer';
@@ -56,6 +56,32 @@ export struct LogPage {
   @State isEditing: boolean = false;
   @State sheetOn: boolean = false;
   @State qsoSaving: boolean = false;
+  // 各日志平台同步状态
+  @State syncLotw: boolean = false;
+  @State syncQrz: boolean = false;
+  @State syncClubLog: boolean = false;
+  @State syncWavelog: boolean = false;
+  @State syncEqsl: boolean = false;
+
+  // 多选
+  @State selecting: boolean = false;
+  @State selectedIds: number[] = [];
+
+  /** 呼号 → DXCC 国旗 emoji */
+  private flagOf(call: string): string {
+    const e = lookupDxcc(call);
+    return e !== null ? e.flag : '🏳️';
+  }
+
+  /** 显示用国家名（记录缺失时按呼号反查） */
+  private displayCountry(q: QsoFull): string {
+    // 优先用 DXCC 库标准名（统一大小写），库未命中再用记录值
+    const e = lookupDxcc(q.callsign);
+    if (e !== null) {
+      return e.name;
+    }
+    return q.country;
+  }
 
   private pad2(n: number): string {
     return n < 10 ? '0' + n.toString() : n.toString();
@@ -148,6 +174,11 @@ export struct LogPage {
     this.comment = '';
     this.dxccPreview = '';
     this.distPreview = '';
+    this.syncLotw = false;
+    this.syncQrz = false;
+    this.syncClubLog = false;
+    this.syncWavelog = false;
+    this.syncEqsl = false;
     this.fillNow();
     this.sheetOn = true;
   }
@@ -195,6 +226,9 @@ export struct LogPage {
 
   /** 应用搜索和筛选 */
   private applyFilter(): void {
+    if (this.selecting) {
+      this.exitSelect();
+    }
     let filtered = this.allQsos;
     const q = this.searchText.trim().toUpperCase();
     if (q !== '') {
@@ -288,9 +322,38 @@ export struct LogPage {
       qth: this.qth,
       comment: this.comment,
       lat: lat,
-      lon: lon
+      lon: lon,
+      syncLotw: this.syncLotw,
+      syncQrz: this.syncQrz,
+      syncClubLog: this.syncClubLog,
+      syncWavelog: this.syncWavelog,
+      syncEqsl: this.syncEqsl
     };
 
+    if (this.isEditing && this.editingId > 0) {
+      this.getUIContext().showAlertDialog({
+        title: '确认更新',
+        message: `确定更新呼号 ${cs} 的 QSO 记录吗？`,
+        primaryButton: {
+          value: '取消',
+          action: () => {
+          }
+        },
+        secondaryButton: {
+          value: '更新',
+          fontColor: $r('app.color.accent'),
+          action: (): void => {
+            this.persistQso(cs, input);
+          }
+        }
+      });
+      return;
+    }
+    await this.persistQso(cs, input);
+  }
+
+  /** 写入数据库（新增 / 更新） */
+  private async persistQso(cs: string, input: QsoInput): Promise<void> {
     try {
       this.qsoSaving = true;
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -325,6 +388,11 @@ export struct LogPage {
     this.comment = rec.comment;
     this.entryDate = rec.qsoDate !== '' ? rec.qsoDate : this.todayStr();
     this.entryTime = rec.timeOn !== '' ? rec.timeOn : this.nowTimeStr();
+    this.syncLotw = rec.syncLotw;
+    this.syncQrz = rec.syncQrz;
+    this.syncClubLog = rec.syncClubLog;
+    this.syncWavelog = rec.syncWavelog;
+    this.syncEqsl = rec.syncEqsl;
     this.onCallInput(this.call);
     this.sheetOn = true;
   }
@@ -347,6 +415,105 @@ export struct LogPage {
     await DbService.deleteQso(ctx, id);
     await this.reload();
     this.getUIContext().getPromptAction().showToast({ message: '已删除' });
+  }
+
+  /** 删除单条（带确认弹窗） */
+  private confirmDeleteQso(rec: QsoFull): void {
+    this.getUIContext().showAlertDialog({
+      title: '删除确认',
+      message: `删除仅移除本地记录，已上传云端的日志不受影响。确定删除呼号 ${rec.callsign} 的这条日志吗？`,
+      primaryButton: {
+        value: '取消',
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: $r('app.color.danger'),
+        action: (): void => {
+          this.deleteQso(rec.id);
+        }
+      }
+    });
+  }
+
+  private isSelected(id: number): boolean {
+    return this.selectedIds.indexOf(id) >= 0;
+  }
+
+  /** 长按进入多选模式 */
+  private enterSelect(id: number): void {
+    this.selecting = true;
+    if (this.selectedIds.indexOf(id) < 0) {
+      this.selectedIds = this.selectedIds.concat([id]);
+    }
+  }
+
+  /** 复选框状态同步 */
+  private syncSelect(id: number, on: boolean): void {
+    const has = this.selectedIds.indexOf(id) >= 0;
+    if (on && !has) {
+      this.selectedIds = this.selectedIds.concat([id]);
+    } else if (!on && has) {
+      this.selectedIds = this.selectedIds.filter((x: number) => x !== id);
+    }
+  }
+
+  private toggleSelect(id: number): void {
+    this.syncSelect(id, !this.isSelected(id));
+  }
+
+  private toggleSelectAll(): void {
+    if (this.selectedIds.length === this.list.length) {
+      this.selectedIds = [];
+    } else {
+      this.selectedIds = this.list.map((r: QsoFull) => r.id);
+    }
+  }
+
+  private exitSelect(): void {
+    this.selecting = false;
+    this.selectedIds = [];
+  }
+
+  /** 删除选中条目（带确认弹窗） */
+  private confirmDeleteSelected(): void {
+    const n = this.selectedIds.length;
+    if (n === 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '请先选择要删除的记录' });
+      return;
+    }
+    this.getUIContext().showAlertDialog({
+      title: '删除确认',
+      message: `删除仅移除本地记录，已上传云端的日志不受影响。确定删除选中的 ${n} 条日志吗？`,
+      primaryButton: {
+        value: '取消',
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: $r('app.color.danger'),
+        action: (): void => {
+          this.deleteSelected();
+        }
+      }
+    });
+  }
+
+  private async deleteSelected(): Promise<void> {
+    const ids = this.selectedIds.slice();
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    try {
+      for (const id of ids) {
+        await DbService.deleteQso(ctx, id);
+      }
+      this.exitSelect();
+      await this.reload();
+      this.getUIContext().getPromptAction().showToast({ message: `已删除 ${ids.length} 条` });
+    } catch (e) {
+      this.getUIContext().getPromptAction().showToast({ message: '删除失败: ' + (e as Error).message });
+    }
   }
 
   private async exportAdif(): Promise<void> {
@@ -404,6 +571,13 @@ export struct LogPage {
     this.filterContest = '';
     this.contestQsos = [];
     this.applyFilter();
+  }
+
+  @Builder
+  syncDot(on: boolean) {
+    Text('●')
+      .fontSize(8)
+      .fontColor(on ? $r('app.color.success') : $r('app.color.danger'))
   }
 
   @Builder
@@ -535,6 +709,79 @@ export struct LogPage {
           .placeholderColor($r('app.color.text_tertiary'))
           .onChange((v: string) => { this.comment = v; })
 
+        if (this.isEditing) {
+          Row() {
+            Text('日志平台同步状态')
+              .fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+            Text('绿=已同步 · 红=未同步')
+              .fontSize(9).fontColor($r('app.color.text_tertiary'))
+          }
+          .width('100%')
+
+          Row({ space: 6 }) {
+            Column({ space: 4 }) {
+              Text('LoTW')
+                .fontSize(10)
+                .fontColor(this.syncLotw ? $r('app.color.success') : $r('app.color.text_tertiary'))
+              Toggle({ type: ToggleType.Switch, isOn: this.syncLotw })
+                .selectedColor($r('app.color.success'))
+                .width(38).height(22)
+                .onChange((v: boolean) => { this.syncLotw = v; })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+
+            Column({ space: 4 }) {
+              Text('QRZ')
+                .fontSize(10)
+                .fontColor(this.syncQrz ? $r('app.color.success') : $r('app.color.text_tertiary'))
+              Toggle({ type: ToggleType.Switch, isOn: this.syncQrz })
+                .selectedColor($r('app.color.success'))
+                .width(38).height(22)
+                .onChange((v: boolean) => { this.syncQrz = v; })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+
+            Column({ space: 4 }) {
+              Text('ClubLog')
+                .fontSize(10)
+                .fontColor(this.syncClubLog ? $r('app.color.success') : $r('app.color.text_tertiary'))
+              Toggle({ type: ToggleType.Switch, isOn: this.syncClubLog })
+                .selectedColor($r('app.color.success'))
+                .width(38).height(22)
+                .onChange((v: boolean) => { this.syncClubLog = v; })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+
+            Column({ space: 4 }) {
+              Text('Wavelog')
+                .fontSize(10)
+                .fontColor(this.syncWavelog ? $r('app.color.success') : $r('app.color.text_tertiary'))
+              Toggle({ type: ToggleType.Switch, isOn: this.syncWavelog })
+                .selectedColor($r('app.color.success'))
+                .width(38).height(22)
+                .onChange((v: boolean) => { this.syncWavelog = v; })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+
+            Column({ space: 4 }) {
+              Text('eQSL')
+                .fontSize(10)
+                .fontColor(this.syncEqsl ? $r('app.color.success') : $r('app.color.text_tertiary'))
+              Toggle({ type: ToggleType.Switch, isOn: this.syncEqsl })
+                .selectedColor($r('app.color.success'))
+                .width(38).height(22)
+                .onChange((v: boolean) => { this.syncEqsl = v; })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+          }
+          .width('100%')
+        }
+
         Button(this.qsoSaving ? '保存中…' : (this.isEditing ? '更新 QSO' : '保存 QSO'))
           .width('100%').height(46).fontSize(16)
           .backgroundColor(this.isEditing ? $r('app.color.warning') : $r('app.color.accent'))
@@ -648,16 +895,42 @@ export struct LogPage {
             .width('100%')
 
           if (this.filterContest === '') {
-            Text(`显示 ${this.list.length.toString()} 条（共 ${this.totalQso.toString()} 条）`)
-              .fontSize(12).fontColor($r('app.color.text_secondary'))
+            if (this.selecting) {
+              Row({ space: 8 }) {
+                Text(`已选 ${this.selectedIds.length.toString()} 项`)
+                  .fontSize(12).fontColor($r('app.color.accent')).layoutWeight(1)
+                Button(this.selectedIds.length === this.list.length ? '取消全选' : '全选')
+                  .height(30).fontSize(11)
+                  .backgroundColor($r('app.color.fill_bg'))
+                  .fontColor($r('app.color.text_secondary'))
+                  .onClick(() => { this.toggleSelectAll(); })
+                Button('删除')
+                  .height(30).fontSize(11)
+                  .backgroundColor($r('app.color.danger'))
+                  .onClick(() => { this.confirmDeleteSelected(); })
+                Button('取消')
+                  .height(30).fontSize(11)
+                  .backgroundColor($r('app.color.fill_bg'))
+                  .fontColor($r('app.color.text_secondary'))
+                  .onClick(() => { this.exitSelect(); })
+              }
+              .width('100%')
+            } else {
+              Text(`显示 ${this.list.length.toString()} 条（共 ${this.totalQso.toString()} 条）`)
+                .fontSize(12).fontColor($r('app.color.text_secondary'))
+            }
 
             // ===== QSO 表格 =====
             Row() {
+              if (this.selecting) {
+                Text('').width(22)
+              }
               Text('呼号').layoutWeight(3).fontSize(10).fontColor($r('app.color.text_tertiary'))
               Text('日期').layoutWeight(3).fontSize(10).fontColor($r('app.color.text_tertiary'))
               Text('网格').layoutWeight(2).fontSize(10).fontColor($r('app.color.text_tertiary'))
               Text('信号').layoutWeight(2).fontSize(10).fontColor($r('app.color.text_tertiary'))
               Text('频段/模式').layoutWeight(2).fontSize(10).fontColor($r('app.color.text_tertiary'))
+              Text('同步').layoutWeight(4).fontSize(10).fontColor($r('app.color.text_tertiary'))
               Text('').width(56)
             }
             .width('100%')
@@ -667,16 +940,27 @@ export struct LogPage {
               ForEach(this.list, (rec: QsoFull) => {
                 ListItem() {
                   Row({ space: 6 }) {
-                    Column({ space: 2 }) {
-                      Text(rec.callsign)
-                        .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                      if (rec.country !== '') {
-                        Text(rec.country)
-                          .fontSize(9).fontColor($r('app.color.text_tertiary'))
-                          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-                      }
+                    if (this.selecting) {
+                      Checkbox({ name: rec.id.toString(), group: 'qso' })
+                        .select(this.isSelected(rec.id))
+                        .width(22).height(22)
+                        .selectedColor($r('app.color.accent'))
+                        .hitTestBehavior(HitTestMode.None)
                     }
+                Column({ space: 2 }) {
+                  Row({ space: 4 }) {
+                    Text(this.flagOf(rec.callsign))
+                      .fontSize(15)
+                    Text(rec.callsign)
+                      .fontSize(15).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
+                      .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                  }
+                  if (this.displayCountry(rec) !== '') {
+                    Text(this.displayCountry(rec))
+                      .fontSize(9).fontColor(countryColorFor(this.displayCountry(rec)))
+                      .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                  }
+                }
                     .layoutWeight(3)
                     .alignItems(HorizontalAlign.Start)
 
@@ -699,14 +983,17 @@ export struct LogPage {
 
                     Text(this.rstCell(rec))
                       .layoutWeight(2)
-                      .fontSize(11).fontColor($r('app.color.text_secondary'))
+                      .fontSize(11).fontColor($r('app.color.text_primary'))
                       .fontFamily('monospace')
                       .maxLines(1)
 
-                    Column({ space: 1 }) {
+                    Column({ space: 2 }) {
                       Text(rec.band)
-                        .fontSize(11).fontColor($r('app.color.warning'))
-                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                        .fontSize(10).fontColor($r('app.color.accent'))
+                        .padding({ left: 6, right: 6, top: 1, bottom: 1 })
+                        .backgroundColor($r('app.color.accent_soft'))
+                        .borderRadius(4)
+                        .maxLines(1)
                       Text(rec.mode)
                         .fontSize(9).fontColor($r('app.color.text_tertiary'))
                         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -714,28 +1001,71 @@ export struct LogPage {
                     .layoutWeight(2)
                     .alignItems(HorizontalAlign.Start)
 
-                    Row({ space: 4 }) {
-                      Button('✎')
-                        .fontSize(12)
-                        .width(26).height(26)
-                        .padding(0)
-                        .backgroundColor($r('app.color.accent_soft'))
-                        .fontColor($r('app.color.accent'))
-                        .onClick(() => { this.editQso(rec); })
-                      Button('×')
-                        .fontSize(13)
-                        .width(26).height(26)
-                        .padding(0)
-                        .backgroundColor($r('app.color.danger_soft'))
-                        .fontColor($r('app.color.danger'))
-                        .onClick(() => { this.deleteQso(rec.id); })
+                    Column({ space: 3 }) {
+                      Row({ space: 3 }) {
+                        this.syncDot(rec.syncLotw)
+                        Text('LoTW')
+                          .fontSize(8)
+                          .fontColor(rec.syncLotw ? $r('app.color.success') : $r('app.color.danger'))
+                        this.syncDot(rec.syncQrz)
+                        Text('QRZ')
+                          .fontSize(8)
+                          .fontColor(rec.syncQrz ? $r('app.color.success') : $r('app.color.danger'))
+                        this.syncDot(rec.syncEqsl)
+                        Text('eQSL')
+                          .fontSize(8)
+                          .fontColor(rec.syncEqsl ? $r('app.color.success') : $r('app.color.danger'))
+                      }
+                      Row({ space: 3 }) {
+                        this.syncDot(rec.syncClubLog)
+                        Text('Club')
+                          .fontSize(8)
+                          .fontColor(rec.syncClubLog ? $r('app.color.success') : $r('app.color.danger'))
+                        this.syncDot(rec.syncWavelog)
+                        Text('Wave')
+                          .fontSize(8)
+                          .fontColor(rec.syncWavelog ? $r('app.color.success') : $r('app.color.danger'))
+                      }
                     }
-                    .width(56)
+                    .layoutWeight(4)
+                    .alignItems(HorizontalAlign.Start)
+
+                    if (this.selecting) {
+                      Text('').width(56)
+                    } else {
+                      Row({ space: 4 }) {
+                        Button('✎')
+                          .fontSize(12)
+                          .width(26).height(26)
+                          .padding(0)
+                          .backgroundColor($r('app.color.accent_soft'))
+                          .fontColor($r('app.color.accent'))
+                          .onClick(() => { this.editQso(rec); })
+                        Button('×')
+                          .fontSize(13)
+                          .width(26).height(26)
+                          .padding(0)
+                          .backgroundColor($r('app.color.danger_soft'))
+                          .fontColor($r('app.color.danger'))
+                          .onClick(() => { this.confirmDeleteQso(rec); })
+                      }
+                      .width(56)
+                    }
                   }
                   .width('100%')
-                  .padding({ left: 14, right: 10, top: 9, bottom: 9 })
-                  .backgroundColor($r('app.color.card_bg'))
-                  .borderRadius(8)
+                  .padding({ left: 14, right: 10, top: 10, bottom: 10 })
+                  .backgroundColor(this.isSelected(rec.id) ? $r('app.color.accent_soft') : $r('app.color.card_bg'))
+                  .borderRadius(10)
+                  .border({ width: 1, color: this.isSelected(rec.id) ? $r('app.color.accent') : $r('app.color.border') })
+                  .onClick(() => {
+                    if (this.selecting) {
+                      this.toggleSelect(rec.id);
+                    }
+                  })
+                  .gesture(LongPressGesture({ repeat: false })
+                    .onAction(() => {
+                      this.enterSelect(rec.id);
+                    }))
                 }
               }, (rec: QsoFull) => rec.id.toString())
             }

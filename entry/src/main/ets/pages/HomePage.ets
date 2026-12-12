@@ -13,6 +13,7 @@ import { SpaceWeatherService } from '../common/SpaceWeatherService';
 import { SolarData } from '../common/SpaceWeatherService';
 import { WorldMapCanvas } from '../components/WorldMap';
 import { I18n } from '../common/I18n';
+import { lookupDxcc, countryColorFor } from '../common/DxccDatabase';
 import { FeatureItem, buildQuickItems } from '../common/FeatureCatalog';
 
 @Component
@@ -114,6 +115,22 @@ export struct HomePage {
       return;
     }
     this.solar = d;
+  }
+
+  /** 呼号 → DXCC 国旗 emoji */
+  private flagOf(call: string): string {
+    const e = lookupDxcc(call);
+    return e !== null ? e.flag : '🏳️';
+  }
+
+  /** 显示用国家名（记录缺失时按呼号反查） */
+  private displayCountry(q: QsoFull): string {
+    // 优先用 DXCC 库标准名（统一大小写），库未命中再用记录值
+    const e = lookupDxcc(q.callsign);
+    if (e !== null) {
+      return e.name;
+    }
+    return q.country;
   }
 
   private async loadMapData(): Promise<void> {
@@ -387,12 +404,23 @@ export struct HomePage {
           } else {
             ForEach(this.recentQsos, (q: QsoFull) => {
               Row({ space: 8 }) {
-                Text(q.callsign)
+                Text(this.flagOf(q.callsign))
                   .fontSize(14)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor($r('app.color.text_primary'))
-                  .fontFamily('monospace')
-                  .width(110)
+                Column({ space: 1 }) {
+                  Text(q.callsign)
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_primary'))
+                    .fontFamily('monospace')
+                  if (this.displayCountry(q) !== '') {
+                    Text(this.displayCountry(q))
+                      .fontSize(8)
+                      .fontColor(countryColorFor(this.displayCountry(q)))
+                      .maxLines(1)
+                  }
+                }
+                .width(120)
+                .alignItems(HorizontalAlign.Start)
                 Text(q.band)
                   .fontSize(11)
                   .fontColor($r('app.color.accent'))

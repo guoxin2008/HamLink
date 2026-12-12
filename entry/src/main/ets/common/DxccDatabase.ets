@@ -540,3 +540,48 @@ export function lookupDxcc(callsign: string): DxccEntity | null {
 export function getAllDxccEntities(): DxccEntity[] {
   return DXCC_LIST;
 }
+
+/** 常用 DXCC 实体的近似国旗色（用于日志/列表着色，未收录的按名称哈希取色） */
+const FLAG_COLORS: Record<string, string> = {
+  'China': '#de2910', 'Japan': '#bc002d', 'United States': '#3c3b6e', 'Germany': '#000000',
+  'United Kingdom': '#012169', 'Russia': '#0039a6', 'France': '#0055a4', 'Italy': '#008c45',
+  'Spain': '#aa151b', 'Canada': '#d80621', 'Australia': '#00008b', 'Brazil': '#009c3b',
+  'India': '#ff9933', 'South Korea': '#cd2e3a', 'Taiwan': '#fe0000', 'Hong Kong': '#de2910',
+  'Thailand': '#a51931', 'Vietnam': '#da251d', 'Indonesia': '#ce1126', 'Malaysia': '#cc0001',
+  'Singapore': '#ed2939', 'Philippines': '#0038a8', 'Ukraine': '#0057b7', 'Poland': '#dc143c',
+  'Netherlands': '#ae1c28', 'Belgium': '#fdda24', 'Switzerland': '#ff0000', 'Sweden': '#006aa7',
+  'Norway': '#ba0c2f', 'Finland': '#002f6c', 'Denmark': '#c60c30', 'Austria': '#ed2939',
+  'Czech Republic': '#d7141a', 'Hungary': '#436f4d', 'Greece': '#0d5eaf', 'Turkey': '#e30a17',
+  'Israel': '#0038b8', 'South Africa': '#007a4d', 'Argentina': '#74acdf', 'Mexico': '#006847',
+  'New Zealand': '#00247d', 'Portugal': '#006600', 'Ireland': '#169b62', 'Iceland': '#02529c',
+  'Kazakhstan': '#00afca', 'Mongolia': '#c4272f', 'Pakistan': '#01411c', 'Bangladesh': '#006a4e',
+  'Sri Lanka': '#8d2029', 'United Arab Emirates': '#00732f', 'Saudi Arabia': '#006c35',
+  'Egypt': '#ce1126', 'Morocco': '#c1272d', 'Kenya': '#bb0000', 'Nigeria': '#008751',
+  'Chile': '#d52b1e', 'Peru': '#d91023', 'Colombia': '#fcd116', 'Venezuela': '#ffcc00',
+  'Cuba': '#002a8f', 'Croatia': '#171796', 'Serbia': '#c6363c', 'Romania': '#002b7f',
+  'Bulgaria': '#00966e', 'Slovakia': '#0b4ea2', 'Slovenia': '#005da4', 'Lithuania': '#fdb913',
+  'Latvia': '#9e3039', 'Estonia': '#0072ce', 'Belarus': '#c8313e', 'Georgia': '#ff0000',
+  'Armenia': '#f2a800', 'Azerbaijan': '#00b5e2', 'Uzbekistan': '#0099b5'
+};
+
+/** 按 DXCC 实体名称取一个与国旗主色接近的颜色（未收录时按名称哈希稳定取色） */
+export function countryColorFor(name: string): string {
+  const c = FLAG_COLORS[name];
+  if (c !== undefined) {
+    return c;
+  }
+  // 大小写无关匹配（历史数据存在 CHINA/China 混用）
+  const lname = name.toLowerCase();
+  const keys: string[] = Object.keys(FLAG_COLORS);
+  for (const k of keys) {
+    if (k.toLowerCase() === lname) {
+      return FLAG_COLORS[k];
+    }
+  }
+  const palette: string[] = ['#4c8eda', '#e0575b', '#2e9e6b', '#c9a227', '#8f6bd6', '#c26a3a'];
+  let h = 0;
+  for (let i = 0; i < name.length; i++) {
+    h = (h * 31 + name.charCodeAt(i)) % 997;
+  }
+  return palette[h % palette.length];
+}

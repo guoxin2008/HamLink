@@ -9,6 +9,7 @@ import { ContestService, ContestRule, ContestQso, ContestScore, ContestType, Con
 import { LocationService } from '../common/LocationService';
 import { freqToBand } from '../common/GridLocator';
 import { I18n } from '../common/I18n';
+import { lookupDxcc, countryColorFor } from '../common/DxccDatabase';
 
 const CONTEST_NAMES: string[] = ['CQ WW DX', 'CQ WPX', 'CQ VHF', 'IARU HF', 'ARRL DX', 'ARRL 10m', 'ARRL VHF', 'WAE DC', 'Field Day', 'Sweepstakes', '自定义'];
 const EXP_POWER: string[] = ['HIGH', 'LOW', 'QRP'];
@@ -78,6 +79,18 @@ export struct ContestPage {
 
   aboutToAppear(): void {
     this.init();
+  }
+
+  /** 呼号 → DXCC 国旗 emoji */
+  private flagOf(call: string): string {
+    const e = lookupDxcc(call);
+    return e !== null ? e.flag : '🏳️';
+  }
+
+  /** 呼号 → DXCC 实体名称 */
+  private countryOf(call: string): string {
+    const e = lookupDxcc(call);
+    return e !== null ? e.name : '';
   }
 
   private async init(): Promise<void> {
@@ -771,8 +784,17 @@ export struct ContestPage {
                 } else {
                   Text(' ').fontSize(12)
                 }
-                Text(q.callsign).fontSize(13).fontWeight(FontWeight.Bold)
-                  .fontColor(q.duplicate ? $r('app.color.danger') : $r('app.color.text_primary')).width(70)
+                Text(this.flagOf(q.callsign)).fontSize(12)
+                Column({ space: 1 }) {
+                  Text(q.callsign).fontSize(13).fontWeight(FontWeight.Bold)
+                    .fontColor(q.duplicate ? $r('app.color.danger') : $r('app.color.text_primary'))
+                    .maxLines(1)
+                  Text(this.countryOf(q.callsign)).fontSize(7)
+                    .fontColor(countryColorFor(this.countryOf(q.callsign)))
+                    .maxLines(1)
+                }
+                .width(92)
+                .alignItems(HorizontalAlign.Start)
                 Text(q.band).fontSize(11).fontColor($r('app.color.text_secondary')).width(40)
                 Text(q.mode).fontSize(11).fontColor($r('app.color.purple')).width(30)
                 Text(q.exchangeRecv).fontSize(11).fontColor($r('app.color.success')).width(40)
