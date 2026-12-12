@@ -105,20 +105,15 @@ export struct HomePage {
     return '偏弱';
   }
 
-  @Builder
-  solarCell(label: string, value: string, color: ResourceColor) {
-    Column({ space: 2 }) {
-      Text(label)
-        .fontSize(10)
-        .fontColor($r('app.color.text_tertiary'))
-      Text(value)
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(color)
-        .fontFamily('monospace')
+  /** 手动刷新传播数据（网络不可用时提示） */
+  private async refreshSolar(): Promise<void> {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const d = await SpaceWeatherService.fetchAndCache(ctx);
+    if (d === null) {
+      this.getUIContext().getPromptAction().showToast({ message: '传播数据获取失败（请检查网络）' });
+      return;
     }
-    .layoutWeight(1)
-    .alignItems(HorizontalAlign.Center)
+    this.solar = d;
   }
 
   private async loadMapData(): Promise<void> {
@@ -279,6 +274,13 @@ export struct HomePage {
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
             Blank()
+            Text('⟳')
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+              .padding({ left: 6, right: 6 })
+              .onClick(() => {
+                this.refreshSolar();
+              })
             Text('详情 ›')
               .fontSize(11)
               .fontColor($r('app.color.accent'))
@@ -288,10 +290,47 @@ export struct HomePage {
           }
           .width('100%')
 
+          // 数值直读 @State（不用 @Builder 传参，避免快照不刷新）
           Row({ space: 10 }) {
-            this.solarCell('SFI', this.solar.sfi, $r('app.color.accent'))
-            this.solarCell('K 指数', this.solar.k, this.kColor())
-            this.solarCell('A 指数', this.solar.a, $r('app.color.text_secondary'))
+            Column({ space: 2 }) {
+              Text('SFI')
+                .fontSize(10)
+                .fontColor($r('app.color.text_tertiary'))
+              Text(this.solar.sfi)
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.accent'))
+                .fontFamily('monospace')
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+
+            Column({ space: 2 }) {
+              Text('K 指数')
+                .fontSize(10)
+                .fontColor($r('app.color.text_tertiary'))
+              Text(this.solar.k)
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.kColor())
+                .fontFamily('monospace')
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+
+            Column({ space: 2 }) {
+              Text('A 指数')
+                .fontSize(10)
+                .fontColor($r('app.color.text_tertiary'))
+              Text(this.solar.a)
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_secondary'))
+                .fontFamily('monospace')
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+
             Column({ space: 2 }) {
               Text('状态')
                 .fontSize(10)
