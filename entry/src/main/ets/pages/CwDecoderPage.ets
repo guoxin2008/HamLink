@@ -232,6 +232,7 @@ export struct CwDecoderPage {
           .width('100%')
           .align(Alignment.TopStart)
           .scrollBar(BarState.Auto)
+          .edgeEffect(EdgeEffect.Spring)
         }
         .width('100%')
         .padding(14)
@@ -295,4 +296,5 @@ export function CwDecoderBuilder() {
     CwDecoderPage()
   }
   .title(I18n.t('title.cwdecoder'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

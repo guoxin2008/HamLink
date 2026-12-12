@@ -359,6 +359,7 @@ export struct CallsignPage {
     }
     .width('100%')
     .height('100%')
+    .edgeEffect(EdgeEffect.Spring)
   }
 }
 
@@ -369,4 +370,5 @@ export function CallsignBuilder() {
     CallsignPage()
   }
   .title(I18n.t('title.callsign'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

@@ -821,6 +821,7 @@ export struct ContestPage {
         }
         .layoutWeight(1)
         .width('100%')
+        .edgeEffect(EdgeEffect.Spring)
       }
     }
     .padding(16)
@@ -1070,4 +1071,5 @@ export function ContestBuilder() {
     ContestPage()
   }
   .title(I18n.t('title.contest'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

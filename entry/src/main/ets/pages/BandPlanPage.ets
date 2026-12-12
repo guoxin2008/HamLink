@@ -96,6 +96,7 @@ export struct BandPlanPage {
         }
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
         .width('100%')
         .height(38)
 
@@ -113,6 +114,7 @@ export struct BandPlanPage {
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
@@ -273,4 +275,5 @@ export function BandPlanBuilder() {
     BandPlanPage()
   }
   .title(I18n.t('title.bandplan'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

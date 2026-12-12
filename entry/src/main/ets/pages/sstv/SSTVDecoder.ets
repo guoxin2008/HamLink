@@ -1875,8 +1875,10 @@ export struct sstv_decoder {
       .width('100%')
       .height('100%')
       .scrollBar(BarState.Auto)
+      .edgeEffect(EdgeEffect.Spring)
     }
     .title('SSTV 解码')
+    .systemTransition(NavigationSystemTransitionType.FADE)
     .onBackPressed(() => {
       this.index.pop();
       return true;

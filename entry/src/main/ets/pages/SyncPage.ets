@@ -20,7 +20,9 @@ export struct SyncPage {
     qrzKey: '',
     clublogEmail: '', clublogPass: '', clublogCallsign: '', clublogApi: '',
     wavelogUrl: '', wavelogKey: '', wavelogProfile: '',
-    eqslUser: '', eqslPass: ''
+    eqslUser: '', eqslPass: '',
+    autoSyncEnabled: false, autoSyncIntervalMin: 60,
+    realtimeClublog: false, realtimeWavelog: false
   };
   @State syncing: boolean = false;
   @State results: SyncResult[] = [];
@@ -542,6 +544,7 @@ export struct SyncPage {
     }
     .width('100%')
     .height('100%')
+    .edgeEffect(EdgeEffect.Spring)
   }
 }
 
@@ -552,4 +555,5 @@ export function SyncBuilder() {
     SyncPage()
   }
   .title(I18n.t('title.sync'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

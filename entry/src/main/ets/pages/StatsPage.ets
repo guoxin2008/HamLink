@@ -272,6 +272,7 @@ export struct StatsPage {
     }
     .width('100%')
     .height('100%')
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   private continentLabel(code: string): string {
@@ -294,4 +295,5 @@ export function StatsBuilder() {
     StatsPage()
   }
   .title(I18n.t('title.stats'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

@@ -521,6 +521,7 @@ export struct SatellitePage {
     }
     .width('100%')
     .height('100%')
+    .edgeEffect(EdgeEffect.Spring)
 
       // 卫星通联中快速记录 QSO
       QuickQsoSheet({
@@ -543,4 +544,5 @@ export function SatelliteBuilder() {
     SatellitePage()
   }
   .title(I18n.t('title.satellite'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

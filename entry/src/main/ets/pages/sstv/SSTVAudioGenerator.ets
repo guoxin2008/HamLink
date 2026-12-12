@@ -1810,6 +1810,7 @@ export struct sstv_full {
       .width('100%')
       .height('100%')
       .scrollBar(BarState.Auto)
+      .edgeEffect(EdgeEffect.Spring)
     }
     .hideTitleBar(true)
   }

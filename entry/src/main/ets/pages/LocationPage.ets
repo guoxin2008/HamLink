@@ -189,6 +189,7 @@ export struct LocationPage {
     }
     .width('100%')
     .height('100%')
+    .edgeEffect(EdgeEffect.Spring)
   }
 }
 
@@ -199,4 +200,5 @@ export function LocationBuilder() {
     LocationPage()
   }
   .title(I18n.t('title.location'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

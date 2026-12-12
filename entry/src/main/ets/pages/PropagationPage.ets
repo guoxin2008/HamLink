@@ -259,6 +259,7 @@ export struct PropagationPage {
     }
     .width('100%')
     .height('100%')
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   private xrayClass(): string {
@@ -279,4 +280,5 @@ export function PropagationBuilder() {
     PropagationPage()
   }
   .title(I18n.t('title.propagation'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

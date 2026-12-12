@@ -1093,6 +1093,7 @@ export struct spectrum_analyzer {
         .layoutWeight(1)
         .width('100%')
         .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
         .align(Alignment.TopStart)
 
         // ===== 固定底部控制栏（不随内容滚动） =====
@@ -1148,6 +1149,7 @@ export struct spectrum_analyzer {
       .backgroundColor($r('sys.color.background_primary'))
     }
     .title('SSTV 频谱分析器')
+    .systemTransition(NavigationSystemTransitionType.FADE)
     .onBackPressed(() => {
       this.index.pop();
       return true;

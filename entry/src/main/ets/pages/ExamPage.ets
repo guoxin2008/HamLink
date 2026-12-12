@@ -644,6 +644,7 @@ export struct ExamPage {
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
@@ -809,6 +810,7 @@ export struct ExamPage {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
       .align(Alignment.TopStart)
 
       // 底部导航
@@ -1007,6 +1009,7 @@ export struct ExamPage {
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   private confirmQuit(): void {
@@ -1073,4 +1076,5 @@ export function ExamBuilder() {
     ExamPage()
   }
   .title(I18n.t('title.exam'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

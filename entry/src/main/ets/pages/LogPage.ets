@@ -808,6 +808,7 @@ export struct LogPage {
     }
     .width('100%')
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   build() {
@@ -1142,6 +1143,7 @@ export struct LogPage {
       .width('100%')
       .height('100%')
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
 
       // ===== 右下角快速记录浮窗按钮 =====
       Button('📝')
@@ -1176,4 +1178,5 @@ export function LogBuilder() {
     LogPage()
   }
   .title(I18n.t('title.log'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

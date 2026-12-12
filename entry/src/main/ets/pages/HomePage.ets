@@ -464,8 +464,9 @@ export struct HomePage {
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
     .align(Alignment.TopStart)
-    .edgeEffect(EdgeEffect.None)
+    .edgeEffect(EdgeEffect.Spring)
     .onVisibleAreaChange([0.0, 1.0], (visible: boolean, _ratio: number) => {
       // 切回首页标签时刷新统计/最近通联（其他页面新增 QSO 后能立即看到）
       if (visible) {

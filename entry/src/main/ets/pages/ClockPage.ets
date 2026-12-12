@@ -310,6 +310,7 @@ export struct ClockPage {
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
@@ -354,4 +355,5 @@ export function ClockBuilder() {
     ClockPage()
   }
   .title(I18n.t('title.clock'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

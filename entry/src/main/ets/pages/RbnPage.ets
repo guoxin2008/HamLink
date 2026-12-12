@@ -239,6 +239,7 @@ export struct RbnPage {
           }
           .scrollable(ScrollDirection.Horizontal)
           .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
           .layoutWeight(1)
         }
         .width('100%')
@@ -353,4 +354,5 @@ export function RbnBuilder() {
     RbnPage()
   }
   .title(I18n.t('title.rbn'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

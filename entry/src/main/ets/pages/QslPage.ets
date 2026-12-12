@@ -298,6 +298,7 @@ export struct QslPage {
           .borderRadius(10)
         }
         .layoutWeight(1)
+        .edgeEffect(EdgeEffect.Spring)
       }
 
       // 卡片列表
@@ -375,4 +376,5 @@ export function QslBuilder() {
     QslPage()
   }
   .title(I18n.t('title.qsl'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

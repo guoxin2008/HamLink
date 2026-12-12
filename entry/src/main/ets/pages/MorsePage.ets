@@ -66,6 +66,7 @@ export struct MorsePage {
       .layoutWeight(1)
       .width('100%')
       .align(Alignment.TopStart)
+      .edgeEffect(EdgeEffect.Spring)
 
       Button(this.playing ? '播放中…' : '▶ 播放电码')
         .width('100%')
@@ -88,4 +89,5 @@ export function MorseBuilder() {
     MorsePage()
   }
   .title(I18n.t('title.morse'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

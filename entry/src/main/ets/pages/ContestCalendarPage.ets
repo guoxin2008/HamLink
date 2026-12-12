@@ -203,6 +203,7 @@ export struct ContestCalendarPage {
         }
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
         .width('100%')
         .height(32)
 
@@ -294,6 +295,7 @@ export struct ContestCalendarPage {
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 }
 
@@ -304,4 +306,5 @@ export function ContestCalendarBuilder() {
     ContestCalendarPage()
   }
   .title(I18n.t('title.contestcal'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

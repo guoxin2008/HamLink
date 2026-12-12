@@ -174,6 +174,7 @@ export struct SotaPotaPage {
         }
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
         .width('100%')
         .height(30)
 
@@ -384,6 +385,7 @@ export struct SotaPotaPage {
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
@@ -410,4 +412,5 @@ export function SotaPotaBuilder() {
     SotaPotaPage()
   }
   .title(I18n.t('title.sotapota'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

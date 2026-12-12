@@ -234,6 +234,7 @@ export struct SettingsPage {
     }
     .width('100%')
     .height('100%')
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   private async toggleExpCat(on: boolean): Promise<void> {
@@ -279,4 +280,5 @@ export function SettingsBuilder() {
     SettingsPage()
   }
   .title(I18n.t('title.settings'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

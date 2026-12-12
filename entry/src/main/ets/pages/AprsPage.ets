@@ -454,6 +454,7 @@ export struct AprsPage {
     .height('100%')
     .backgroundColor($r('app.color.page_bg'))
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 }
 
@@ -464,4 +465,5 @@ export function AprsBuilder() {
     AprsPage()
   }
   .title(I18n.t('title.aprs'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

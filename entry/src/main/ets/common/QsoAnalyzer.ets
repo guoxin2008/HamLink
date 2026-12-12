@@ -28,6 +28,11 @@ export class QsoFull {
   lat: number = 0;
   lon: number = 0;
   syncStatus: string = '';
+  syncLotw: boolean = false;
+  syncQrz: boolean = false;
+  syncClubLog: boolean = false;
+  syncWavelog: boolean = false;
+  syncEqsl: boolean = false;
 
   /** 从数据库行构造，缺失字段安全默认 */
   static fromRow(row: Record<string, string | number>): QsoFull {
@@ -52,6 +57,11 @@ export class QsoFull {
     q.lat = parseFloat(String(row['lat'] || '0'));
     q.lon = parseFloat(String(row['lon'] || '0'));
     q.syncStatus = (row['sync_status'] as string) || '';
+    q.syncLotw = String(row['sync_lotw'] || '0') === '1';
+    q.syncQrz = String(row['sync_qrz'] || '0') === '1';
+    q.syncClubLog = String(row['sync_clublog'] || '0') === '1';
+    q.syncWavelog = String(row['sync_wavelog'] || '0') === '1';
+    q.syncEqsl = String(row['sync_eqsl'] || '0') === '1';
     return q;
   }
 }

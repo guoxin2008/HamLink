@@ -348,6 +348,7 @@ export struct AntennaPage {
     }
     .width('100%')
     .height('100%')
+    .edgeEffect(EdgeEffect.Spring)
   }
 }
 
@@ -357,4 +358,5 @@ export function AntennaBuilder() {
     AntennaPage()
   }
   .title(I18n.t('title.antenna'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

@@ -275,6 +275,7 @@ export struct DxClusterPage {
     }
     .width('100%')
     .height('100%')
+    .edgeEffect(EdgeEffect.Spring)
   }
 }
 
@@ -285,4 +286,5 @@ export function DxClusterBuilder() {
     DxClusterPage()
   }
   .title(I18n.t('title.dxcluster'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

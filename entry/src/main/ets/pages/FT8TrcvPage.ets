@@ -1569,6 +1569,7 @@ export struct FT8TrcvPage {
       .width('100%')
       .padding({ left: 10, right: 10 })
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
 
       // ===== 底部控制区 =====
       Column({ space: 8 }) {
@@ -1805,4 +1806,5 @@ export function Ft8TrcvBuilder() {
     FT8TrcvPage()
   }
   .title(I18n.t('title.ft8trcv'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

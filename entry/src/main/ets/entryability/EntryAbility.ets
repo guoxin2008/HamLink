@@ -3,6 +3,7 @@ import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../common/I18n';
 import { ExperimentFlags } from '../common/ExperimentFlags';
+import { AutoSyncService } from '../common/AutoSyncService';
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -10,9 +11,12 @@ export default class EntryAbility extends UIAbility {
     I18n.init(this.context);
     // 恢复实验功能开关（CAT 控制默认关闭）
     ExperimentFlags.init(this.context);
+    // 启动定时云同步调度（应用运行期间生效）
+    AutoSyncService.start(this.context);
   }
 
   onDestroy(): void {
+    AutoSyncService.stop();
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {

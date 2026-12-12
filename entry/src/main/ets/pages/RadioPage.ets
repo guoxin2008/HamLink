@@ -567,6 +567,7 @@ export struct RadioPage {
             }
             .scrollable(ScrollDirection.Horizontal)
             .scrollBar(BarState.Off)
+            .edgeEffect(EdgeEffect.Spring)
             .width('100%')
             .height(32)
           }
@@ -640,6 +641,7 @@ export struct RadioPage {
           }
           .scrollable(ScrollDirection.Horizontal)
           .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.Spring)
           .width('100%')
           .height(28)
 
@@ -760,4 +762,5 @@ export function RadioBuilder() {
     RadioPage()
   }
   .title(I18n.t('title.radio'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

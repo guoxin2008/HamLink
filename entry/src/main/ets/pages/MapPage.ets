@@ -215,6 +215,7 @@ export struct MapPage {
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
     .align(Alignment.TopStart)
     .edgeEffect(EdgeEffect.Spring)
     .onAreaChange((_oldArea: Area, newArea: Area) => {
@@ -235,4 +236,5 @@ export function MapBuilder() {
     MapPage()
   }
   .title(I18n.t('title.map'))
+  .systemTransition(NavigationSystemTransitionType.FADE)
 }

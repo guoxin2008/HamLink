@@ -44,6 +44,10 @@ export interface SyncConfig {
   wavelogProfile: string;
   eqslUser: string;      // eQSL.cc 用户名（呼号）
   eqslPass: string;      // eQSL.cc 密码
+  autoSyncEnabled: boolean;      // 定时自动同步
+  autoSyncIntervalMin: number;   // 自动同步间隔（分钟）
+  realtimeClublog: boolean;      // 保存 QSO 后实时上传 ClubLog
+  realtimeWavelog: boolean;      // 保存 QSO 后实时上传 Wavelog
 }
 
 export interface SyncResult {
@@ -104,6 +108,10 @@ export class SyncService {
       wavelogProfile: p.getSync('wavelog_profile', '') as string,
       eqslUser: p.getSync('eqsl_user', '') as string,
       eqslPass: await SecureStore.get(ctx, 'eqsl_pass'),
+      autoSyncEnabled: p.getSync('auto_sync_enabled', false) as boolean,
+      autoSyncIntervalMin: p.getSync('auto_sync_interval_min', 60) as number,
+      realtimeClublog: p.getSync('realtime_clublog', false) as boolean,
+      realtimeWavelog: p.getSync('realtime_wavelog', false) as boolean,
     };
   }
 
@@ -116,6 +124,10 @@ export class SyncService {
     await p.put('wavelog_url', cfg.wavelogUrl);
     await p.put('wavelog_profile', cfg.wavelogProfile);
     await p.put('eqsl_user', cfg.eqslUser);
+    await p.put('auto_sync_enabled', cfg.autoSyncEnabled);
+    await p.put('auto_sync_interval_min', cfg.autoSyncIntervalMin);
+    await p.put('realtime_clublog', cfg.realtimeClublog);
+    await p.put('realtime_wavelog', cfg.realtimeWavelog);
     await p.flush();
     await SecureStore.put(ctx, 'lotw_pass', cfg.lotwPass);
     await SecureStore.put(ctx, 'lotw_p12', cfg.lotwP12);
