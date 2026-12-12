@@ -154,8 +154,52 @@ export struct ContestPage {
   }
 
   /** 选择/取消选择竞赛会话 */
-  private selectSession(id: number): void {
-    this.activeSessionId = this.activeSessionId === id ? 0 : id;
+  /** 当前竞赛类型的会话列表 */
+  private typeSessions(): ContestSession[] {
+    const out: ContestSession[] = [];
+    const type = CONTEST_TYPES[this.selectedContest];
+    for (const s of this.sessions) {
+      if (s.contestType === type) {
+        out.push(s);
+      }
+    }
+    return out;
+  }
+
+  /** 会话下拉选项（含「全部记录」） */
+  private sessionSelectOptions(): SelectOption[] {
+    const opts: SelectOption[] = [{ value: '全部记录（按类型）' }];
+    for (const s of this.typeSessions()) {
+      opts.push({ value: `${s.name} · ${this.fmtDateTime(s.startMs).substring(5)} 起` });
+    }
+    return opts;
+  }
+
+  private sessionSelIdx(): number {
+    const ts = this.typeSessions();
+    for (let i = 0; i < ts.length; i++) {
+      if (ts[i].id === this.activeSessionId) {
+        return i + 1;
+      }
+    }
+    return 0;
+  }
+
+  private sessionSelLabel(): string {
+    if (this.activeSessionId === 0) {
+      return '全部记录（按类型）';
+    }
+    for (const s of this.typeSessions()) {
+      if (s.id === this.activeSessionId) {
+        return s.name;
+      }
+    }
+    return '全部记录（按类型）';
+  }
+
+  private onSessionSelect(idx: number): void {
+    const ts = this.typeSessions();
+    this.activeSessionId = idx === 0 ? 0 : ts[idx - 1].id;
     this.applySessionView();
   }
 
@@ -240,6 +284,9 @@ export struct ContestPage {
   private async switchContest(idx: number): Promise<void> {
     this.selectedContest = idx;
     this.rule = ContestService.getRule(CONTEST_TYPES[idx]);
+    // 切换类型时重置会话选择，避免跨类型窗口过滤
+    this.activeSessionId = 0;
+    this.lastResult = '';
     await this.reload();
     this.updateExchangeSent();
   }
@@ -438,12 +485,71 @@ export struct ContestPage {
 
   build() {
     Column({ space: 10 }) {
-      Row() {
-        Blank()
-        Button('导出').height(28).fontSize(11)
-          .onClick(() => { this.openExportSheet(); })
+      // ===== 竞赛（类型 / 会话 / 导出，统一入口） =====
+      Column({ space: 8 }) {
+        Row({ space: 8 }) {
+          Text('竞赛')
+            .fontSize(11)
+            .fontColor($r('app.color.text_secondary'))
+            .width(32)
+          Select(CONTEST_NAMES.map((n: string): SelectOption => { return { value: n }; }))
+            .selected(this.selectedContest)
+            .value(this.rule.name)
+            .onSelect((idx: number) => { this.switchContest(idx); })
+            .layoutWeight(1)
+            .height(32)
+          Text('导出 Cabrillo ↗')
+            .fontSize(11)
+            .fontColor($r('app.color.accent'))
+            .onClick(() => { this.openExportSheet(); })
+        }
+        .width('100%')
+
+        Row({ space: 8 }) {
+          Text('会话')
+            .fontSize(11)
+            .fontColor($r('app.color.text_secondary'))
+            .width(32)
+          Select(this.sessionSelectOptions())
+            .selected(this.sessionSelIdx())
+            .value(this.sessionSelLabel())
+            .onSelect((idx: number) => { this.onSessionSelect(idx); })
+            .layoutWeight(1)
+            .height(32)
+          Text('＋新建')
+            .fontSize(11)
+            .fontColor($r('app.color.accent'))
+            .onClick(() => {
+              this.openSessSheet();
+            })
+          if (this.activeSessionId > 0) {
+            Text('删除')
+              .fontSize(11)
+              .fontColor($r('app.color.danger'))
+              .onClick(() => {
+                this.removeSession(this.activeSessionId);
+              })
+          }
+        }
+        .width('100%')
+
+        if (this.sessionInfo !== '') {
+          Text(this.sessionInfo)
+            .fontSize(10)
+            .fontColor($r('app.color.accent'))
+            .width('100%')
+            .maxLines(1)
+        } else if (this.typeSessions().length === 0) {
+          Text('未创建会话：默认统计本类型全部记录；点「＋新建」可按起止时间归属记录并单独导出。')
+            .fontSize(10)
+            .fontColor($r('app.color.text_tertiary'))
+            .width('100%')
+        }
       }
       .width('100%')
+      .padding(12)
+      .borderRadius(12)
+      .backgroundColor($r('app.color.card_bg'))
       .bindSheet($$this.exportSheetOn, this.exportForm(), {
         height: SheetSize.MEDIUM,
         dragBar: true,
@@ -451,92 +557,6 @@ export struct ContestPage {
           this.exportSheetOn = false;
         }
       })
-
-      // 竞赛选择
-      Row({ space: 8 }) {
-        Text('竞赛:').fontSize(12).fontColor($r('app.color.text_secondary'))
-        Select(CONTEST_NAMES.map((n: string): SelectOption => { return { value: n }; }))
-          .selected(this.selectedContest)
-          .value(this.rule.name)
-          .onSelect((idx: number) => { this.switchContest(idx); })
-          .layoutWeight(1)
-          .height(32)
-      }
-      .width('100%')
-
-      // ===== 竞赛管理（创建/选择竞赛会话） =====
-      Column({ space: 6 }) {
-        Row({ space: 6 }) {
-          Text('竞赛管理')
-            .fontSize(12)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-          if (this.sessionInfo !== '') {
-            Text(this.sessionInfo)
-              .fontSize(10)
-              .fontColor($r('app.color.accent'))
-              .layoutWeight(1)
-              .maxLines(1)
-          } else {
-            Blank()
-          }
-          Text('＋ 新建')
-            .fontSize(12)
-            .fontColor($r('app.color.accent'))
-            .onClick(() => {
-              this.openSessSheet();
-            })
-        }
-        .width('100%')
-
-        if (this.sessions.length === 0) {
-          Text('未创建竞赛。创建后可按起止时间归属 QSO，并导出 Cabrillo 比赛日志。')
-            .fontSize(10)
-            .fontColor($r('app.color.text_tertiary'))
-            .width('100%')
-        } else {
-          Scroll() {
-            Row({ space: 6 }) {
-              ForEach(this.sessions, (s: ContestSession) => {
-                Row({ space: 6 }) {
-                  Column({ space: 1 }) {
-                    Text(s.name)
-                      .fontSize(11)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(this.activeSessionId === s.id ? $r('app.color.accent') : $r('app.color.text_primary'))
-                      .maxLines(1)
-                    Text(`${this.fmtDateTime(s.startMs)} ~ ${this.fmtDateTime(s.endMs)}`)
-                      .fontSize(8)
-                      .fontColor($r('app.color.text_tertiary'))
-                      .fontFamily('monospace')
-                  }
-                  .alignItems(HorizontalAlign.Start)
-                  Text('×')
-                    .fontSize(12)
-                    .fontColor($r('app.color.danger'))
-                    .onClick(() => {
-                      this.removeSession(s.id);
-                    })
-                }
-                .padding({ left: 10, right: 8, top: 6, bottom: 6 })
-                .borderRadius(10)
-                .backgroundColor(this.activeSessionId === s.id
-                  ? $r('app.color.accent_soft') : $r('app.color.page_bg'))
-                .onClick(() => {
-                  this.selectSession(s.id);
-                })
-              }, (s: ContestSession) => s.id.toString())
-            }
-          }
-          .scrollable(ScrollDirection.Horizontal)
-          .scrollBar(BarState.Off)
-          .width('100%')
-        }
-      }
-      .width('100%')
-      .padding(10)
-      .borderRadius(12)
-      .backgroundColor($r('app.color.card_bg'))
 
       // 积分概览
       Row({ space: 8 }) {
