@@ -72,8 +72,9 @@ export struct MapPage {
         }
         .width('100%')
 
-      // 图层切换
-      Row({ space: 10 }) {
+      // 图层切换（窄窗口横向滚动，避免溢出）
+      Scroll() {
+        Row({ space: 10 }) {
         Row({ space: 4 }) {
           Toggle({ type: ToggleType.Checkbox, isOn: this.showQso })
             .selectedColor($r('app.color.accent'))
@@ -110,7 +111,11 @@ export struct MapPage {
             .onChange((on: boolean) => { this.showTerminator = on; })
           Text('昼夜').fontSize(11).fontColor($r('app.color.text_secondary'))
         }
+        }
+        .constraintSize({ minWidth: '100%' })
       }
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
       .width('100%')
 
       // 卫星选择

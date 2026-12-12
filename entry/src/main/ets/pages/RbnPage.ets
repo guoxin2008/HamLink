@@ -87,7 +87,8 @@ export struct RbnPage {
     }
     const ctx = this.ctx();
     await LocationService.saveHomeCallsign(ctx, cs);
-    const server = RbnService.SERVERS[this.modeIdx];
+    const sIdx = Math.min(this.modeIdx, RbnService.SERVERS.length - 1);
+    const server = RbnService.SERVERS[sIdx];
     this.statusMsg = '连接中…';
     await this.svc.connect(server.host, server.port, cs);
   }

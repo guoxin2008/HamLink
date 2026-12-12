@@ -4,8 +4,8 @@
  * 用于评估自己的信号被哪些侦听台抄收（天线效果/传播评估）
  *
  * 服务器：
- *   telnet.reversebeacon.net:7300  (CW)
- *   telnet.reversebeacon.net:7373  (RTTY)
+ *   telnet.reversebeacon.net:7000  (CW/RTTY 统一节点)
+ 
  *
  * spot 格式：
  *   DX de W3AA-#:      14026.1  BA4SD          CW  12 dB  25 WPM  CQ              1234Z
@@ -54,8 +54,7 @@ export class RbnService {
 
   /** 服务器：CW / RTTY */
   static readonly SERVERS: RbnServer[] = [
-    { name: 'CW Skimmer', host: 'telnet.reversebeacon.net', port: 7300 },
-    { name: 'RTTY Skimmer', host: 'telnet.reversebeacon.net', port: 7373 }
+    { name: 'RBN 主节点 (CW/RTTY)', host: 'telnet.reversebeacon.net', port: 7000 }
   ];
 
   static getInstance(): RbnService {
@@ -154,7 +153,7 @@ export class RbnService {
   /** 处理单行数据 */
   private processLine(line: string, callsign: string): void {
     if (!this.loginSent && (line.includes('login:') || line.includes('Login:') || line.includes('call'))) {
-      this.sendData(callsign + '\n');
+      this.sendData(callsign + '\r\n');
       this.loginSent = true;
       return;
     }

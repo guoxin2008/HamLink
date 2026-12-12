@@ -176,6 +176,8 @@ export struct HomePage {
               .fontSize(22)
               .fontWeight(FontWeight.Bold)
               .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
               .fontColor($r('app.color.text_primary'))
             Text(this.appVersion)
               .fontSize(11)

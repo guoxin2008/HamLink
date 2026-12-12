@@ -1606,6 +1606,8 @@ export struct FT8TrcvPage {
         .width('100%')
 
         // 音频源 / 开关
+        // 窄窗口横向滚动，避免控件溢出
+        Scroll() {
         Row({ space: 14 }) {
           Row({ space: 3 }) {
             Text('音频').fontSize(10).fontColor(C_SUB)
@@ -1674,6 +1676,9 @@ export struct FT8TrcvPage {
           }
         }
         .width('100%')
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
 
         // QSO 进行中
         if (this.qsoState !== QS_IDLE) {

@@ -639,19 +639,21 @@ export struct ContestPage {
         }
         .width('100%')
 
-        Row({ space: 8 }) {
-          Column({ space: 2 }) {
-            Text('发').fontSize(10).fontColor($r('app.color.text_secondary'))
-            TextInput({ text: this.rstSent })
-              .width(60).height(32).fontSize(12)
-              .onChange((v: string) => { this.rstSent = v; })
-          }
-          Column({ space: 2 }) {
-            Text('收').fontSize(10).fontColor($r('app.color.text_secondary'))
-            TextInput({ text: this.rstRecv })
-              .width(60).height(32).fontSize(12)
-              .onChange((v: string) => { this.rstRecv = v; })
-          }
+        // 录入行（窄窗口横向滚动，避免溢出）
+        Scroll() {
+          Row({ space: 8 }) {
+            Column({ space: 2 }) {
+              Text('发').fontSize(10).fontColor($r('app.color.text_secondary'))
+              TextInput({ text: this.rstSent })
+                .width(60).height(32).fontSize(12)
+                .onChange((v: string) => { this.rstSent = v; })
+            }
+            Column({ space: 2 }) {
+              Text('收').fontSize(10).fontColor($r('app.color.text_secondary'))
+              TextInput({ text: this.rstRecv })
+                .width(60).height(32).fontSize(12)
+                .onChange((v: string) => { this.rstRecv = v; })
+            }
           if (this.rule.exchangeMode === 'fdSection') {
             Column({ space: 2 }) {
               Text('类别(发)').fontSize(10).fontColor($r('app.color.text_secondary'))
@@ -694,6 +696,10 @@ export struct ContestPage {
             }
           }
         }
+        .constraintSize({ minWidth: '100%' })
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
         .width('100%')
 
         Text(this.rule.exchangeHint)
