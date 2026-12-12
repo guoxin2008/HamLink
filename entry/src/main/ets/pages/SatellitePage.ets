@@ -12,6 +12,7 @@ import { CatService, RadioMode } from '../common/CatService';
 import { IcomWlanConfig } from '../common/IcomWlanService';
 import { common } from '@kit.AbilityKit';
 import { I18n } from '../common/I18n';
+import { QuickQsoSheet } from '../components/QuickQsoSheet';
 
 @Component
 export struct SatellitePage {
@@ -252,7 +253,8 @@ export struct SatellitePage {
   }
 
   build() {
-    Scroll() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      Scroll() {
       Column({ space: 10 }) {
         // ===== 观测位置 =====
         Row({ space: 8 }) {
@@ -519,6 +521,18 @@ export struct SatellitePage {
     }
     .width('100%')
     .height('100%')
+
+      // 卫星通联中快速记录 QSO
+      QuickQsoSheet({
+        presetMode: 'FM',
+        presetCall: '',
+        presetComment: this.satellites.length > this.selectedIdx
+          ? '卫星通联 · ' + this.satellites[this.selectedIdx].name
+          : '卫星通联',
+        accentColor: '#34d399'
+      })
+        .margin({ right: 18, bottom: 24 })
+    }
   }
 }
 

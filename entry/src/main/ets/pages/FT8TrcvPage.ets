@@ -18,6 +18,7 @@ import { LocationService } from '../common/LocationService';
 import { Ft8Player } from '../audio/Ft8Player';
 import { RadioManager } from '../common/RadioManager';
 import { I18n } from '../common/I18n';
+import { QuickQsoSheet } from '../components/QuickQsoSheet';
 
 class RxMessage {
   time: string = '';
@@ -71,6 +72,21 @@ const QS_73 = '73';
 const CHUNK_SAMPLES: number = 1920;
 const CHUNK_BYTES: number = CHUNK_SAMPLES * 2;
 const SLOT_MS: number = 15000;
+
+/** 数字模式规格（时隙/发射时长/引擎可用性） */
+interface DigitalModeSpec {
+  label: string;
+  slotMs: number;
+  txSeconds: number;
+  supported: boolean;
+  note: string;
+}
+
+const DIGITAL_MODES: DigitalModeSpec[] = [
+  { label: 'FT8', slotMs: 15000, txSeconds: 12.64, supported: true, note: '15s 时隙' },
+  { label: 'FT4', slotMs: 7500, txSeconds: 4.48, supported: false, note: '引擎适配中' },
+  { label: 'FT2', slotMs: 3750, txSeconds: 1.9, supported: false, note: '引擎适配中' }
+];
 const ROWS: number = 93;
 const WF_FMIN: number = 200;
 const WF_FMAX: number = 3000;
@@ -121,6 +137,8 @@ export struct FT8TrcvPage {
   @State txEnabled: boolean = false;
   /** 发射时隙：0=偶数时隙，1=奇数时隙（FT8 交替发射，30s 一轮） */
   @State txParity: number = 0;
+  /** 数字模式索引（0=FT8；FT4/FT2 引擎适配中，暂不可选） */
+  @State modeIdx: number = 0;
   @State useCat: boolean = false;
   @State radioConnected: boolean = false;
   /** CAT 为实验功能，需在设置中开启 */
@@ -331,7 +349,7 @@ export struct FT8TrcvPage {
     this.messages = [];
     this.pendingBytes = new Uint8Array(0);
     const nowMs = Date.now();
-    this.nextSlotMs = Math.floor(nowMs / SLOT_MS) * SLOT_MS + SLOT_MS;
+    this.nextSlotMs = Math.floor(nowMs / SLOT_MS) * SLOT_MS + SLOT_MS; // FT8 15s 时隙
     // 立即开麦/接流（电平与瀑布立即可见）；原生解码缓冲在时隙边界才启动，保证解码对齐
     this.alignAtMs = this.nextSlotMs;
     this.feedReady = false;
@@ -1263,7 +1281,8 @@ export struct FT8TrcvPage {
   // ==================== UI ====================
 
   build() {
-    Column({ space: 0 }) {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      Column({ space: 0 }) {
       // ===== 顶部状态条 =====
       Row({ space: 8 }) {
         Text(this.txPlaying ? 'TX' : (this.running ? 'RX' : '—'))
@@ -1341,6 +1360,39 @@ export struct FT8TrcvPage {
       }
       .width('100%')
       .padding({ left: 12, right: 12, top: 10, bottom: 8 })
+
+      // ===== 数字模式选择（FT8 可用；FT4/FT2 引擎适配中） =====
+      Row({ space: 8 }) {
+        ForEach(DIGITAL_MODES, (m: DigitalModeSpec, idx: number) => {
+          Row({ space: 4 }) {
+            Text(m.label)
+              .fontSize(11)
+              .fontWeight(this.modeIdx === idx ? FontWeight.Bold : FontWeight.Normal)
+              .fontColor(this.modeIdx === idx ? '#08121b' : (m.supported ? C_TEXT : '#5c7189'))
+            if (!m.supported) {
+              Text('待适配')
+                .fontSize(8)
+                .fontColor('#5c7189')
+            }
+          }
+          .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+          .borderRadius(10)
+          .backgroundColor(this.modeIdx === idx ? C_ACCENT : C_CARD2)
+          .onClick(() => {
+            if (m.supported) {
+              this.modeIdx = idx;
+            } else {
+              this.toast(`${m.label} 解码引擎适配中，当前版本请使用 FT8`);
+            }
+          })
+        }, (m: DigitalModeSpec, idx: number) => m.label)
+        Blank()
+        Text(`${DIGITAL_MODES[this.modeIdx].note} · 自动存日志已开启`)
+          .fontSize(9)
+          .fontColor(C_SUB)
+      }
+      .width('100%')
+      .padding({ left: 12, right: 12, bottom: 6 })
 
       // 时隙进度
       Progress({ value: this.slotProgress * 100, total: 100, type: ProgressType.Linear })
@@ -1733,6 +1785,17 @@ export struct FT8TrcvPage {
     .width('100%')
     .height('100%')
     .backgroundColor(C_BG)
+
+      // 数字通联中手动快速记录 QSO（自动保存之外的手动补充）
+      QuickQsoSheet({
+        presetMode: 'FT8',
+        presetFreq: FT8_BANDS[this.bandIdx].freq,
+        presetCall: this.dxCall,
+        presetComment: `FT8 · ${FT8_BANDS[this.bandIdx].label}`,
+        accentColor: '#22d3ee'
+      })
+        .margin({ right: 18, bottom: 120 })
+    }
   }
 }
 

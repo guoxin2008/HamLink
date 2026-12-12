@@ -10,6 +10,7 @@ import { LocationService } from '../common/LocationService';
 import { DbService } from '../common/DbService';
 import { latLngToGrid } from '../common/GridLocator';
 import { SpaceWeatherService } from '../common/SpaceWeatherService';
+import { SolarData } from '../common/SpaceWeatherService';
 import { WorldMapCanvas } from '../components/WorldMap';
 import { I18n } from '../common/I18n';
 import { FeatureItem, buildQuickItems } from '../common/FeatureCatalog';
@@ -22,6 +23,12 @@ export struct HomePage {
   @State homeLon: number = 0;
   @State homeGrid: string = '';
   @State gridCount: number = 0;
+  /** DXCC 实体数（非空去重） */
+  @State dxccCount: number = 0;
+  /** 首页最近通联（最多 5 条） */
+  @State recentQsos: QsoFull[] = [];
+  /** 传播条件（SFI/K/A） */
+  @State solar: SolarData = new SolarData();
   @State quickItems: FeatureItem[] = [];
   /** 应用版本号（bundleManager 动态读取，避免硬编码漏更） */
   @State appVersion: string = '';
@@ -42,8 +49,76 @@ export struct HomePage {
     this.appVersion = 'v' + bundleManager.getBundleInfoForSelfSync(
       bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName;
     this.loadMapData();
+    // 传播条件：先读缓存立即显示，再静默刷新
+    const ctxSW = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    SpaceWeatherService.getCache(ctxSW).then((d: SolarData) => {
+      this.solar = d;
+    }).catch(() => {
+      // 忽略
+    });
     // 静默刷新空间天气：缓存供桌面卡片读取，K ≥ 5 地磁暴时本地通知（6 小时节流）
-    SpaceWeatherService.refreshSolarData(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    SpaceWeatherService.refreshSolarData(ctxSW).then(() => {
+      SpaceWeatherService.getCache(ctxSW).then((d: SolarData) => {
+        this.solar = d;
+      }).catch(() => {
+        // 忽略
+      });
+    }).catch(() => {
+      // 忽略
+    });
+  }
+
+  /** K 指数着色 */
+  private kColor(): ResourceColor {
+    const k = Number(this.solar.k);
+    if (Number.isNaN(k)) {
+      return $r('app.color.text_secondary');
+    }
+    if (k >= 5) {
+      return $r('app.color.danger');
+    }
+    if (k >= 4) {
+      return $r('app.color.warning');
+    }
+    return $r('app.color.success');
+  }
+
+  /** 传播状态一句话评估 */
+  private solarMood(): string {
+    const k = Number(this.solar.k);
+    const sfi = Number(this.solar.sfi);
+    if (Number.isNaN(k)) {
+      return '--';
+    }
+    if (k >= 5) {
+      return '扰动';
+    }
+    if (!Number.isNaN(sfi) && sfi >= 150) {
+      return '极佳';
+    }
+    if (!Number.isNaN(sfi) && sfi >= 100) {
+      return '良好';
+    }
+    if (k >= 4) {
+      return '一般';
+    }
+    return '偏弱';
+  }
+
+  @Builder
+  solarCell(label: string, value: string, color: ResourceColor) {
+    Column({ space: 2 }) {
+      Text(label)
+        .fontSize(10)
+        .fontColor($r('app.color.text_tertiary'))
+      Text(value)
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(color)
+        .fontFamily('monospace')
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Center)
   }
 
   private async loadMapData(): Promise<void> {
@@ -68,6 +143,15 @@ export struct HomePage {
       }
     }
     this.gridCount = grids.size;
+    // DXCC 实体去重统计 + 最近通联（已按 id 倒序）
+    const dxccSet = new Set<string>();
+    for (const q of this.qsos) {
+      if (q.dxcc !== '') {
+        dxccSet.add(q.dxcc);
+      }
+    }
+    this.dxccCount = dxccSet.size;
+    this.recentQsos = this.qsos.slice(0, 5);
   }
 
   build() {
@@ -184,6 +268,127 @@ export struct HomePage {
         .constraintSize({ maxWidth: 720 })
         .alignSelf(ItemAlign.Center)
         .margin({ bottom: 8 })
+
+        // ===== 传播条件（wavelog 风格窗口） =====
+        Column({ space: 8 }) {
+          Row({ space: 6 }) {
+            Text('☀️')
+              .fontSize(14)
+            Text('传播条件')
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Blank()
+            Text('详情 ›')
+              .fontSize(11)
+              .fontColor($r('app.color.accent'))
+              .onClick(() => {
+                this.stack.pushPathByName('propagation', null);
+              })
+          }
+          .width('100%')
+
+          Row({ space: 10 }) {
+            this.solarCell('SFI', this.solar.sfi, $r('app.color.accent'))
+            this.solarCell('K 指数', this.solar.k, this.kColor())
+            this.solarCell('A 指数', this.solar.a, $r('app.color.text_secondary'))
+            Column({ space: 2 }) {
+              Text('状态')
+                .fontSize(10)
+                .fontColor($r('app.color.text_tertiary'))
+              Text(this.solarMood())
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.kColor())
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding(12)
+        .borderRadius(16)
+        .backgroundColor($r('app.color.card_bg'))
+        .border({ width: 1, color: $r('app.color.border') })
+        .constraintSize({ maxWidth: 720 })
+        .alignSelf(ItemAlign.Center)
+        .margin({ bottom: 14 })
+
+        // ===== 最近通联（wavelog 风格） =====
+        Column({ space: 8 }) {
+          Row({ space: 6 }) {
+            Text('📖')
+              .fontSize(14)
+            Text('最近通联')
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Blank()
+            Text(`${this.qsos.length} 通联 · ${this.gridCount} 网格 · ${this.dxccCount} DXCC`)
+              .fontSize(10)
+              .fontColor($r('app.color.text_secondary'))
+            Text('查看全部 ›')
+              .fontSize(11)
+              .fontColor($r('app.color.accent'))
+              .margin({ left: 8 })
+              .onClick(() => {
+                this.stack.pushPathByName('log', null);
+              })
+          }
+          .width('100%')
+
+          if (this.recentQsos.length === 0) {
+            Text('暂无通联记录，去「通联」标签开始吧')
+              .fontSize(12)
+              .fontColor($r('app.color.text_tertiary'))
+              .width('100%')
+              .textAlign(TextAlign.Center)
+              .padding({ top: 10, bottom: 10 })
+          } else {
+            ForEach(this.recentQsos, (q: QsoFull) => {
+              Row({ space: 8 }) {
+                Text(q.callsign)
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+                  .fontFamily('monospace')
+                  .width(110)
+                Text(q.band)
+                  .fontSize(11)
+                  .fontColor($r('app.color.accent'))
+                  .width(44)
+                Text(q.mode)
+                  .fontSize(11)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width(52)
+                Text(q.grid)
+                  .fontSize(10)
+                  .fontColor($r('app.color.text_tertiary'))
+                  .fontFamily('monospace')
+                  .layoutWeight(1)
+                Text(q.qsoDate)
+                  .fontSize(10)
+                  .fontColor($r('app.color.text_tertiary'))
+                  .fontFamily('monospace')
+              }
+              .width('100%')
+              .padding({ top: 5, bottom: 5 })
+              .border({ width: { bottom: 1 }, color: $r('app.color.border') })
+              .onClick(() => {
+                this.stack.pushPathByName('log', null);
+              })
+            }, (q: QsoFull) => q.id.toString())
+          }
+        }
+        .width('100%')
+        .padding(12)
+        .borderRadius(16)
+        .backgroundColor($r('app.color.card_bg'))
+        .border({ width: 1, color: $r('app.color.border') })
+        .constraintSize({ maxWidth: 720 })
+        .alignSelf(ItemAlign.Center)
+        .margin({ bottom: 14 })
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 8, bottom: 24 })

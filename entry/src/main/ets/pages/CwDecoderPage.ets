@@ -9,6 +9,7 @@ import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { CwDecoderEngine } from '../common/CwDecoder';
 import { I18n } from '../common/I18n';
+import { QuickQsoSheet } from '../components/QuickQsoSheet';
 
 @Component
 export struct CwDecoderPage {
@@ -130,7 +131,8 @@ export struct CwDecoderPage {
   }
 
   build() {
-    Scroll() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      Scroll() {
       Column({ space: 10 }) {
         // ===== 状态卡 =====
         Column({ space: 8 }) {
@@ -275,6 +277,15 @@ export struct CwDecoderPage {
     }
     .width('100%')
     .height('100%')
+
+      // CW 抄收中快速记录 QSO
+      QuickQsoSheet({
+        presetMode: 'CW',
+        presetComment: 'CW 解码',
+        accentColor: '#34d399'
+      })
+        .margin({ right: 18, bottom: 24 })
+    }
   }
 }
 

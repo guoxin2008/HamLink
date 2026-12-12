@@ -7,6 +7,7 @@
 import { HomePage } from './HomePage';
 import { CategoryPage } from './CategoryPage';
 import { PrivacyGate } from './PrivacyGate';
+import { SidePanel } from '../components/SidePanel';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 
@@ -18,7 +19,15 @@ struct Index {
   @State ready: boolean = false;
   @State privacyAgreed: boolean = false;
   @State currentTab: number = 0;
+  /** 窗口尺寸（用于横屏双栏判定） */
+  @State winW: number = 0;
+  @State winH: number = 0;
   private tabsCtl: TabsController = new TabsController();
+
+  /** 宽屏横向：左功能 + 右地图/QSO 双栏 */
+  private dualPane(): boolean {
+    return this.winW >= 840 && this.winW > this.winH;
+  }
 
   aboutToAppear(): void {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -76,7 +85,8 @@ struct Index {
 
   build() {
     Stack() {
-      Navigation(this.index) {
+      Row() {
+        Navigation(this.index) {
         Column() {
           Tabs({ barPosition: BarPosition.End, controller: this.tabsCtl }) {
             TabContent() {
@@ -131,6 +141,18 @@ struct Index {
       .mode(NavigationMode.Stack)
       .hideTitleBar(true)
       .backgroundColor($r('app.color.page_bg'))
+        .layoutWeight(1)
+        .height('100%')
+
+        // ===== 横屏/宽屏右侧固定栏：地图 + QSO 记录 =====
+        if (this.dualPane()) {
+          SidePanel()
+            .width(this.winW >= 1400 ? 400 : 340)
+            .height('100%')
+        }
+      }
+      .width('100%')
+      .height('100%')
 
       if (this.ready && !this.privacyAgreed) {
         PrivacyGate({
@@ -139,5 +161,13 @@ struct Index {
         })
       }
     }
+    .onAreaChange((_oldArea: Area, newArea: Area) => {
+      const w = newArea.width;
+      const h = newArea.height;
+      if (typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0) {
+        this.winW = w;
+        this.winH = h;
+      }
+    })
   }
 }
