@@ -9,18 +9,29 @@ import { DbService } from './DbService';
 import { lookupDxcc } from './DxccDatabase';
 
 /** 竞赛类型 */
-export type ContestType = 'cqww' | 'arrldx' | 'waedc' | 'fieldday' | 'custom';
+export type ContestType = 'cqww' | 'cqwpx' | 'arrldx' | 'waedc' | 'fieldday' | 'arrlss' | 'custom';
 
 /** 竞赛规则 */
 export interface ContestRule {
   type: ContestType;
   name: string;
-  exchangeType: string;   // 'cqzone' | 'ituzone' | 'serial' | 'state' | 'age'
+  exchangeType: string;   // 'cqzone' | 'serial' | 'state' | 'power' | 'section' | 'ss'
   scoringMode: string;    // 'dxcc' | 'state' | 'prefix'
   multiplierMode: string; // 'dxcc' | 'cqzone' | 'ituzone' | 'state' | 'prefix'
   bands: string[];
   modes: string[];
   maxPower: number;       // 0 = 无限制
+  /** 交换码录入模式：zone / serial / statePower / fdSection / ssExchange / free */
+  exchangeMode: string;
+  /** 发/收交换码字段标签 */
+  sentLabel: string;
+  recvLabel: string;
+  /** 交换码说明（显示在录入区） */
+  exchangeHint: string;
+  /** 导出需填写 ARRL LOCATION（分区） */
+  needLocation: boolean;
+  /** 导出需填写邮寄地址 */
+  needAddress: boolean;
 }
 
 /** 竞赛 QSO 记录 */
@@ -72,6 +83,10 @@ export interface CabrilloInfo {
   email: string;
   club: string;
   soapbox: string;
+  location: string;    // ARRL 分区（境外 DX），ARRL 赛事必填
+  address: string;     // 邮寄地址（WAE/ARRL）
+  city: string;
+  postal: string;
 }
 
 /** saveQso 入参（不含自动生成字段） */
@@ -106,7 +121,29 @@ const RULE_CQWW: ContestRule = {
   multiplierMode: 'cqzone',
   bands: ['160m', '80m', '40m', '20m', '15m', '10m'],
   modes: ['CW', 'SSB'],
-  maxPower: 0
+  maxPower: 0,
+  exchangeMode: 'zone',
+  sentLabel: 'CQ 分区',
+  recvLabel: '对方分区',
+  exchangeHint: '交换：RST + CQ 分区（本台默认 24 区，可修改）',
+  needLocation: false,
+  needAddress: false
+};
+const RULE_CQWPX: ContestRule = {
+  type: 'cqwpx',
+  name: 'CQ WPX Contest',
+  exchangeType: 'serial',
+  scoringMode: 'prefix',
+  multiplierMode: 'prefix',
+  bands: ['160m', '80m', '40m', '20m', '15m', '10m'],
+  modes: ['CW', 'SSB'],
+  maxPower: 0,
+  exchangeMode: 'serial',
+  sentLabel: '序号（自动）',
+  recvLabel: '对方序号',
+  exchangeHint: '交换：RST + 序号（从 001 起自动递增）',
+  needLocation: false,
+  needAddress: false
 };
 const RULE_ARRLDX: ContestRule = {
   type: 'arrldx',
@@ -116,7 +153,13 @@ const RULE_ARRLDX: ContestRule = {
   multiplierMode: 'state',
   bands: ['160m', '80m', '40m', '20m', '15m', '10m'],
   modes: ['CW', 'SSB'],
-  maxPower: 0
+  maxPower: 0,
+  exchangeMode: 'statePower',
+  sentLabel: '功率 W（DX 台）',
+  recvLabel: '州/省（W/VE）',
+  exchangeHint: '美加发 RST+州/省；DX 台发 RST+功率（本台为 DX，发送功率）',
+  needLocation: true,
+  needAddress: true
 };
 const RULE_WAEDC: ContestRule = {
   type: 'waedc',
@@ -126,17 +169,45 @@ const RULE_WAEDC: ContestRule = {
   multiplierMode: 'prefix',
   bands: ['160m', '80m', '40m', '20m', '15m', '10m'],
   modes: ['CW', 'SSB', 'RTTY'],
-  maxPower: 0
+  maxPower: 0,
+  exchangeMode: 'serial',
+  sentLabel: '序号（自动）',
+  recvLabel: '对方序号',
+  exchangeHint: '交换：RST + 序号（001 起）；提交日志需邮寄地址',
+  needLocation: false,
+  needAddress: true
 };
 const RULE_FIELDDAY: ContestRule = {
   type: 'fieldday',
   name: 'ARRL Field Day',
-  exchangeType: 'state',
+  exchangeType: 'section',
   scoringMode: 'dxcc',
   multiplierMode: 'state',
   bands: ['160m', '80m', '40m', '20m', '15m', '10m', '6m', '2m'],
   modes: ['CW', 'SSB', 'FM', 'DIGI'],
-  maxPower: 100
+  maxPower: 100,
+  exchangeMode: 'fdSection',
+  sentLabel: '发射类别 + 分区',
+  recvLabel: '对方类别 + 分区',
+  exchangeHint: '交换：发射类别 + ARRL/RAC 分区（境外填 DX），如 3A DX',
+  needLocation: true,
+  needAddress: true
+};
+const RULE_ARRLSS: ContestRule = {
+  type: 'arrlss',
+  name: 'ARRL Sweepstakes',
+  exchangeType: 'ss',
+  scoringMode: 'dxcc',
+  multiplierMode: 'state',
+  bands: ['160m', '80m', '40m', '20m', '15m', '10m'],
+  modes: ['CW', 'SSB'],
+  maxPower: 0,
+  exchangeMode: 'ssExchange',
+  sentLabel: '序号 优先级 首次年 分区',
+  recvLabel: '对方完整交换',
+  exchangeHint: '交换：序号 + 优先级(A/B/M/Q/S/U) + 首次发照年份 + 分区，如 001 A 24 DX',
+  needLocation: true,
+  needAddress: true
 };
 const RULE_CUSTOM: ContestRule = {
   type: 'custom',
@@ -146,14 +217,22 @@ const RULE_CUSTOM: ContestRule = {
   multiplierMode: 'dxcc',
   bands: ['160m', '80m', '40m', '20m', '15m', '10m', '6m', '2m'],
   modes: ['CW', 'SSB', 'FT8', 'FM', 'DIGI'],
-  maxPower: 0
+  maxPower: 0,
+  exchangeMode: 'free',
+  sentLabel: '交换（发）',
+  recvLabel: '交换（收）',
+  exchangeHint: '自定义交换码（如序号/分区/报告）',
+  needLocation: false,
+  needAddress: false
 };
 
 const RULES: Map<string, ContestRule> = new Map<string, ContestRule>();
 RULES.set('cqww', RULE_CQWW);
+RULES.set('cqwpx', RULE_CQWPX);
 RULES.set('arrldx', RULE_ARRLDX);
 RULES.set('waedc', RULE_WAEDC);
 RULES.set('fieldday', RULE_FIELDDAY);
+RULES.set('arrlss', RULE_ARRLSS);
 RULES.set('custom', RULE_CUSTOM);
 
 export class ContestService {
@@ -167,7 +246,7 @@ export class ContestService {
 
   /** 获取全部规则 */
   static getAllRules(): ContestRule[] {
-    return [RULE_CQWW, RULE_ARRLDX, RULE_WAEDC, RULE_FIELDDAY, RULE_CUSTOM];
+    return [RULE_CQWW, RULE_CQWPX, RULE_ARRLDX, RULE_WAEDC, RULE_FIELDDAY, RULE_ARRLSS, RULE_CUSTOM];
   }
 
   /** 初始化竞赛表 */
@@ -537,8 +616,14 @@ export class ContestService {
     if (contestType === 'cqww') {
       return 'CQ-WW-' + sfx;
     }
+    if (contestType === 'cqwpx') {
+      return 'CQ-WPX-' + (hasRty ? 'RTTY' : hasCw ? 'CW' : 'SSB');
+    }
     if (contestType === 'arrldx') {
       return 'ARRL-DX-' + (hasCw && !hasRty ? 'CW' : 'SSB');
+    }
+    if (contestType === 'arrlss') {
+      return 'ARRL-SS-' + (hasCw && !hasRty ? 'CW' : 'SSB');
     }
     if (contestType === 'fieldday') {
       return 'ARRL-FIELD-DAY';
@@ -627,7 +712,18 @@ export class ContestService {
     cab += 'CLAIMED-SCORE: ' + claimed.toString() + '\r\n';
     cab += 'OPERATORS: ' + info.operators + '\r\n';
     cab += 'NAME: ' + info.name + '\r\n';
-    cab += 'ADDRESS: \r\n';
+    if (info.address !== '') {
+      cab += 'ADDRESS: ' + info.address + '\r\n';
+      if (info.city !== '') {
+        cab += 'ADDRESS-CITY: ' + info.city + '\r\n';
+      }
+      if (info.postal !== '') {
+        cab += 'ADDRESS-POSTALCODE: ' + info.postal + '\r\n';
+      }
+    }
+    if (info.location !== '') {
+      cab += 'LOCATION: ' + info.location.toUpperCase() + '\r\n';
+    }
     if (info.email !== '') {
       cab += 'EMAIL: ' + info.email + '\r\n';
     }
